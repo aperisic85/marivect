@@ -3,7 +3,7 @@
 import datetime, http.cookiejar, json, os, pathlib, secrets, subprocess, unittest, urllib.request, urllib.error, uuid
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 CONFIG=dict(line.split('=',1) for line in (ROOT/'.env').read_text().splitlines() if line and not line.startswith('#') and '=' in line) if (ROOT/'.env').exists() else {}
-URL=os.environ.get('TEST_API_URL','http://localhost:'+CONFIG.get('HTTP_PORT','8080'))
+URL=os.environ.get('TEST_API_URL','http://localhost:'+CONFIG.get('HTTP_PORT','8097'))
 ORIGIN=os.environ.get('TEST_APP_ORIGIN',URL)
 A='00000000-0000-0000-0000-000000000001';B='00000000-0000-0000-0000-000000000002'
 def provision(email,password,tenant,role):

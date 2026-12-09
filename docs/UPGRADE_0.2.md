@@ -34,7 +34,7 @@ python3 scripts/create-user.py --email tvoj@email.hr --tenant 00000000-0000-0000
 
 Isti alat može dodijeliti `operator` ili `tenant_admin` ulogu. Postojećem korisniku ne resetira lozinku. Uloge se mijenjaju samo namjernim lokalnim provisioningom; web administracija članstava još nije implementirana.
 
-Otvori `http://localhost:8080`, prijavi se, odaberi organizaciju i pregledaj uređaje. U organizaciji gdje si administrator možeš dodati uređaj i njegove brojčane senzore. Token se prikazuje jednom — spremi ga prije zatvaranja obrasca.
+Otvori `http://localhost:8097`, prijavi se, odaberi organizaciju i pregledaj uređaje. U organizaciji gdje si administrator možeš dodati uređaj i njegove brojčane senzore. Token se prikazuje jednom — spremi ga prije zatvaranja obrasca.
 
 Simulator više ne zahtijeva učitavanje `.env` u terminal:
 

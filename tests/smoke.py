@@ -3,7 +3,7 @@
 import datetime, json, pathlib, subprocess, unittest, urllib.request, urllib.error
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 env=dict(line.split('=',1) for line in (ROOT/'.env').read_text().splitlines() if line and not line.startswith('#'))
-URL='http://localhost:'+env.get('HTTP_PORT','8080')
+URL='http://localhost:'+env.get('HTTP_PORT','8097')
 def call(path,token,payload=None):
     request=urllib.request.Request(URL+path,data=None if payload is None else json.dumps(payload).encode(),headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'})
     try:
