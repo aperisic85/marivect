@@ -116,6 +116,36 @@ class AuthSmoke(unittest.TestCase):
         status,rows,_=b.call(path)
         self.assertEqual(status,200)
         self.assertEqual(next(s for s in rows['sensors'] if s['key']==code)['label'],'New label')
+    def test_mapped_push(self):
+        b,csrf=self.login(self.admin)
+        root=f'/api/v1/tenants/{A}'
+        status,d,_=b.call(root+'/devices',{'name':'Mapped test','sensors':[{'key':'voltage','unit':'V'}]},csrf)
+        self.assertEqual(status,201)
+        path=root+'/devices/'+d['device_id']
+        status,sensors,_=b.call(path+'/sensors')
+        self.assertEqual(status,200)
+        mapping={'mappings':[{'external_key':'BattV_Avg','sensor_id':sensors['sensors'][0]['id']}]}
+        self.assertEqual(b.call(path+'/communication',mapping,method='PUT')[0],403)
+        self.assertEqual(b.call(path+'/communication',mapping,csrf,method='PUT')[0],204)
+        raw={'message_id':'mapped:'+uuid.uuid4().hex,'observed_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'measurements':[{'field':'BattV_Avg','value':12.6,'unit':'V'}]}
+        def push(body):
+            req=urllib.request.Request(URL+'/api/v1/ingest/mapped',data=json.dumps(body).encode(),headers={'Authorization':'Bearer '+d['source_token'],'Content-Type':'application/json'})
+            with urllib.request.urlopen(req,timeout=15) as response:return json.load(response)
+        self.assertFalse(push(raw)['duplicate'])
+        self.assertEqual(b.call(path+'/communication',{'mappings':[]},csrf,method='PUT')[0],204)
+        self.assertTrue(push(raw)['duplicate'])
+        status,latest,_=b.call(path+'/latest')
+        self.assertEqual(status,200)
+        self.assertEqual(latest['measurements'][0]['value'],12.6)
+        status,comm,_=b.call(path+'/communication')
+        self.assertEqual(status,200)
+        self.assertIsNotNone(comm['last_received_at'])
+        self.assertFalse(comm['mapped_push'])
+        v,vcsrf=self.login(self.viewer)
+        self.assertEqual(v.call(path+'/communication')[0],403)
+        with self.assertRaises(urllib.error.HTTPError) as err:
+            push(dict(raw,message_id='new:'+uuid.uuid4().hex))
+        self.assertEqual(err.exception.code,422)
     def test_login_origin_and_wrong_password(self):
         b=Browser();self.assertEqual(b.call('/api/v1/auth/login',{'email':self.admin,'password':self.password},origin='http://untrusted.invalid')[0],403)
         self.assertEqual(b.call('/api/v1/auth/login',{'email':self.admin,'password':'wrong-password'})[0],401)
