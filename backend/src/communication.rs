@@ -155,14 +155,13 @@ async fn set_interval(
         ));
     }
     let mut tx = tenant_tx(&db, tenant).await?;
-    let result = sqlx::query(
-        "UPDATE devices SET expected_interval_seconds=$3 WHERE tenant_id=$1 AND id=$2",
-    )
-    .bind(tenant)
-    .bind(device)
-    .bind(input.expected_interval_seconds)
-    .execute(&mut *tx)
-    .await?;
+    let result =
+        sqlx::query("UPDATE devices SET expected_interval_seconds=$3 WHERE tenant_id=$1 AND id=$2")
+            .bind(tenant)
+            .bind(device)
+            .bind(input.expected_interval_seconds)
+            .execute(&mut *tx)
+            .await?;
     if result.rows_affected() == 0 {
         return Err(ApiError(StatusCode::NOT_FOUND, "device_not_found"));
     }
@@ -190,7 +189,10 @@ async fn configure(
                 && ids.insert(m.sensor_id)
         })
     {
-        return Err(ApiError(StatusCode::UNPROCESSABLE_ENTITY, "invalid_mapping"));
+        return Err(ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_mapping",
+        ));
     }
     let mut tx = tenant_tx(&db, tenant).await?;
     ensure_device(&mut tx, tenant, device).await?;
@@ -205,7 +207,10 @@ async fn configure(
         .fetch_one(&mut *tx)
         .await?;
         if !exists {
-            return Err(ApiError(StatusCode::UNPROCESSABLE_ENTITY, "invalid_mapping"));
+            return Err(ApiError(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "invalid_mapping",
+            ));
         }
     }
     sqlx::query("DELETE FROM push_mappings WHERE tenant_id=$1 AND device_id=$2")
@@ -258,7 +263,10 @@ impl ExternalEvent {
                     && keys.insert(&m.field)
             })
         {
-            return Err(ApiError(StatusCode::UNPROCESSABLE_ENTITY, "invalid_measurement"));
+            return Err(ApiError(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "invalid_measurement",
+            ));
         }
         Ok(())
     }

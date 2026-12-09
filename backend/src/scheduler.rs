@@ -60,7 +60,9 @@ async fn status(
     .fetch_optional(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(serde_json::json!({"schedule":schedule,"mode":"scheduler_simulator"})))
+    Ok(Json(
+        serde_json::json!({"schedule":schedule,"mode":"scheduler_simulator"}),
+    ))
 }
 
 async fn configure(
@@ -71,7 +73,10 @@ async fn configure(
 ) -> Result<StatusCode, ApiError> {
     registry::admin(&db, &headers, tenant).await?;
     if !(10..=604800).contains(&input.interval_seconds) {
-        return Err(ApiError(StatusCode::UNPROCESSABLE_ENTITY, "invalid_interval"));
+        return Err(ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_interval",
+        ));
     }
     let mut tx = tenant_tx(&db, tenant).await?;
     communication::lock_device(&mut tx, tenant, device).await?;

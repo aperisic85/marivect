@@ -1,4 +1,4 @@
-# Marivect — razvojna verzija 0.4.2
+# Marivect — razvojna verzija 0.4.3
 
 Multitenant nadzor udaljene opreme: Rust/Axum/Tokio + SQLx/PostgreSQL 17 + React/TypeScript/Vite. Docker i Docker Compose dio su osnovnog načina rada.
 
@@ -66,6 +66,7 @@ Za ove naredbe ne trebaju `sudo`, `source .env` ni korisnički login. Servisni t
 - Mapirani JSON PUSH na /api/v1/ingest/mapped; mapiranje vanjskih polja na interne kanale, provjera jedinica, pohrana izvornog događaja i deduplikacija.
 - Očekivani interval prijama po uređaju (10–604800 s ili isključeno); status redovit, kasni, zastarjelo, nema podataka ili nije konfigurirano. Kašnjenje >1 interval, zastarjelo >3 intervala. Status nije mrežni ping; ponovljeni isti događaj ne osvježava vrijeme.
 - Trajni razvojni scheduler simulator: interval, uključenje, sljedeći ciklus, posljednji ciklus i brojač izvršenja; worker provjerava dospjele rasporede svakih 5 s. Ne kontaktira uređaj niti generira mjerenja. Campbell PULL još nije implementiran.
+- Campbell CSIJSON DataQuery parser, provjera sheme, brojčanih vrijednosti i jedinica, eksplicitna vremenska zona uređaja i izrada most-recent/since-record upita. Mrežni transport, automatski dohvat i trajni cursor još nisu implementirani.
 - Detalji: [registar 0.3](docs/REGISTRY_0.3.md), [komunikacija 0.4](docs/COMMUNICATION_0.4.md).
 
 ## Struktura
@@ -122,7 +123,7 @@ Named volume `pgdata` ostaje nakon `down`. **`down -v` briše bazu.** Backup/res
 4. Potvrđena ChirpStack verzija, webhook fixture, decoder/mapping i DevEUI/application allowlist.
 5. Alarmi, karta s atribucijom, obavijesti i provjerene capability naredbe.
 
-Nijedan fizički Campbell model, PakBus, ChirpStack webhook ili downlink nije verificiran niti implementiran. Simulator koristi vlastiti JSON ugovor.
+Campbell decoder je implementiran prema dokumentaciji, ali fizički uređaj nije verificiran. HTTP transport, PakBus, ChirpStack webhook i downlink nisu implementirani. Simulator koristi vlastiti JSON ugovor.
 
 ## Ovisnosti
 

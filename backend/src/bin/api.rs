@@ -4,7 +4,9 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use marivect::{authenticate, communication, tenant_tx, ApiError, PushEvent, Reading, SourceIdentity};
+use marivect::{
+    authenticate, communication, tenant_tx, ApiError, PushEvent, Reading, SourceIdentity,
+};
 use sqlx::{PgPool, Postgres, Row, Transaction};
 use tower_http::trace::TraceLayer;
 use uuid::Uuid;
@@ -111,7 +113,11 @@ async fn mapped_push(
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(ApiError(StatusCode::UNPROCESSABLE_ENTITY, "unknown_mapping_or_unit"))?;
-        measurements.push(Reading { key, value: reading.value, unit: reading.unit });
+        measurements.push(Reading {
+            key,
+            value: reading.value,
+            unit: reading.unit,
+        });
     }
     let event = PushEvent {
         schema_version: 1,
@@ -119,7 +125,9 @@ async fn mapped_push(
         observed_at: raw.observed_at,
         measurements,
     };
-    event.validate(chrono::Utc::now()).map_err(|code| ApiError(StatusCode::UNPROCESSABLE_ENTITY, code))?;
+    event
+        .validate(chrono::Utc::now())
+        .map_err(|code| ApiError(StatusCode::UNPROCESSABLE_ENTITY, code))?;
     persist(tx, identity, event, payload).await
 }
 

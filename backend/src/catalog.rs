@@ -50,7 +50,9 @@ fn valid_unit(s: &str) -> bool {
 }
 
 fn conflict(e: sqlx::Error) -> ApiError {
-    if e.as_database_error().is_some_and(|e| e.is_unique_violation()) {
+    if e.as_database_error()
+        .is_some_and(|e| e.is_unique_violation())
+    {
         ApiError(StatusCode::CONFLICT, "duplicate_key")
     } else {
         e.into()
@@ -71,11 +73,19 @@ async fn catalog(
     .fetch_all(&mut *tx)
     .await?;
     let mut units: Vec<String> = parameters.iter().map(|p| p.unit.clone()).collect();
-    units.extend(["", "V", "mV", "A", "mA", "degC", "K", "%", "Pa", "hPa", "bar", "m/s", "km/h", "deg", "m", "cm", "mm", "s", "Hz", "W", "Wh", "Ah", "dB", "dBm", "kn"].map(str::to_owned));
+    units.extend(
+        [
+            "", "V", "mV", "A", "mA", "degC", "K", "%", "Pa", "hPa", "bar", "m/s", "km/h", "deg",
+            "m", "cm", "mm", "s", "Hz", "W", "Wh", "Ah", "dB", "dBm", "kn",
+        ]
+        .map(str::to_owned),
+    );
     units.sort();
     units.dedup();
     tx.commit().await?;
-    Ok(Json(serde_json::json!({"parameters":parameters,"units":units})))
+    Ok(Json(
+        serde_json::json!({"parameters":parameters,"units":units}),
+    ))
 }
 
 async fn create_parameter(
@@ -86,26 +96,30 @@ async fn create_parameter(
 ) -> Result<StatusCode, ApiError> {
     registry::admin(&db, &headers, tenant).await?;
     if !valid_key(&input.code) || !registry::valid_name(&input.label) || !valid_unit(&input.unit) {
-        return Err(ApiError(StatusCode::UNPROCESSABLE_ENTITY, "invalid_parameter"));
+        return Err(ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_parameter",
+        ));
     }
     let mut tx = tenant_tx(&db, tenant).await?;
-    let reserved: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM measurement_parameters WHERE code=$1)",
-    )
-    .bind(&input.code)
-    .fetch_one(&mut *tx)
-    .await?;
+    let reserved: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM measurement_parameters WHERE code=$1)")
+            .bind(&input.code)
+            .fetch_one(&mut *tx)
+            .await?;
     if reserved {
         return Err(ApiError(StatusCode::CONFLICT, "duplicate_key"));
     }
-    sqlx::query("INSERT INTO tenant_measurement_parameters(tenant_id,code,label,unit) VALUES($1,$2,$3,$4)")
-        .bind(tenant)
-        .bind(input.code)
-        .bind(input.label.trim())
-        .bind(input.unit)
-        .execute(&mut *tx)
-        .await
-        .map_err(conflict)?;
+    sqlx::query(
+        "INSERT INTO tenant_measurement_parameters(tenant_id,code,label,unit) VALUES($1,$2,$3,$4)",
+    )
+    .bind(tenant)
+    .bind(input.code)
+    .bind(input.label.trim())
+    .bind(input.unit)
+    .execute(&mut *tx)
+    .await
+    .map_err(conflict)?;
     tx.commit().await?;
     Ok(StatusCode::CREATED)
 }
@@ -178,11 +192,12 @@ async fn add_sensor(
         .bind(device)
         .execute(&mut *tx)
         .await?;
-    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM sensors WHERE tenant_id=$1 AND device_id=$2")
-        .bind(tenant)
-        .bind(device)
-        .fetch_one(&mut *tx)
-        .await?;
+    let count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM sensors WHERE tenant_id=$1 AND device_id=$2")
+            .bind(tenant)
+            .bind(device)
+            .fetch_one(&mut *tx)
+            .await?;
     if count >= 128 {
         return Err(ApiError(StatusCode::CONFLICT, "sensor_limit"));
     }
@@ -219,15 +234,14 @@ async fn rename_sensor(
         return Err(ApiError(StatusCode::UNPROCESSABLE_ENTITY, "invalid_sensor"));
     }
     let mut tx = tenant_tx(&db, tenant).await?;
-    let result = sqlx::query(
-        "UPDATE sensors SET label=$4 WHERE tenant_id=$1 AND device_id=$2 AND id=$3",
-    )
-    .bind(tenant)
-    .bind(device)
-    .bind(sensor)
-    .bind(input.label.trim())
-    .execute(&mut *tx)
-    .await?;
+    let result =
+        sqlx::query("UPDATE sensors SET label=$4 WHERE tenant_id=$1 AND device_id=$2 AND id=$3")
+            .bind(tenant)
+            .bind(device)
+            .bind(sensor)
+            .bind(input.label.trim())
+            .execute(&mut *tx)
+            .await?;
     if result.rows_affected() == 0 {
         return Err(ApiError(StatusCode::NOT_FOUND, "sensor_not_found"));
     }

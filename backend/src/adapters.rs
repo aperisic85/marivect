@@ -1,4 +1,4 @@
-//! Adapter contracts. No physical Campbell or ChirpStack transport is implemented yet.
+//! Adapter contracts. Campbell CSIJSON decoder is separate; physical transport remains pending.
 use crate::PushEvent;
 
 pub trait Decoder: Send + Sync {

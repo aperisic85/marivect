@@ -21,3 +21,6 @@ GET communication also returns expected_interval_seconds (nullable), reception_s
 
 ## 0.4.2 — durable scheduler simulator
 GET/PUT /api/v1/tenants/{tenant}/devices/{device}/poll-simulator. PUT requires admin session, Origin and CSRF, with sensor_id, interval_seconds (10–604800), enabled. GET returns nullable schedule, next_due_at, last_run_at and run_count. Worker checks due schedules every 5 seconds and atomically advances each due schedule under tenant RLS. Concurrent workers cannot increment the same due cycle twice. No network request, measurement, cursor or physical success is simulated. Real transport, leases and retry policy remain pending. Migration 0007; CI verification pending.
+
+## 0.4.3 — Campbell decoder foundation
+Rust module campbell.rs parses documented CSIJSON head.fields and data rows, validates row width, exact numeric field and unit, and explicit clock offset. Builds DataQuery most-recent and inclusive since-record paths. No HTTP transport, cursor persistence or scheduler integration yet. Firmware and physical response must be verified before enabling network polling. Documentation: https://help.campbellsci.com/datalogger-api/ and https://help.campbellsci.com/crbasic/cr300/Content/Info/webserverapicommands1.htm . No migration required. Unit tests added; CI pending.
