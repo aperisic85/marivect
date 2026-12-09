@@ -19,12 +19,17 @@ pub fn routes() -> Router<PgPool> {
             "/api/v1/tenants/{tenant}/devices/{device}/latest",
             get(latest),
         )
+        .merge(crate::registry::routes())
 }
 #[derive(sqlx::FromRow, Serialize)]
 struct Device {
     id: Uuid,
     name: String,
     capabilities: Vec<String>,
+    site_id: Option<Uuid>,
+    manufacturer: Option<String>,
+    model: Option<String>,
+    serial_number: Option<String>,
 }
 async fn devices(
     State(db): State<PgPool>,
@@ -34,7 +39,7 @@ async fn devices(
     auth::access(&db, &headers, tenant).await?;
     let mut tx = tenant_tx(&db, tenant).await?;
     let rows: Vec<Device> = sqlx::query_as(
-        "SELECT id,name,capabilities FROM devices WHERE tenant_id=$1 ORDER BY name,id LIMIT 200",
+        "SELECT id,name,capabilities,site_id,manufacturer,model,serial_number FROM devices WHERE tenant_id=$1 ORDER BY name,id LIMIT 200",
     )
     .bind(tenant)
     .fetch_all(&mut *tx)

@@ -17,7 +17,9 @@ jobs:
       - name: Rust checks
         run: docker compose --profile tools run --build --rm checks
       - name: Integration checks
-        run: python3 tests/smoke.py
+        run: |
+          python3 tests/smoke.py
+          python3 tests/auth_smoke.py
       - name: Stack logs on failure
         if: failure()
         run: docker compose logs --no-color

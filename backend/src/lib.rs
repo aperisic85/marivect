@@ -12,6 +12,7 @@ use uuid::Uuid;
 pub mod adapters;
 pub mod auth;
 pub mod console;
+pub mod registry;
 
 pub fn logging() {
     tracing_subscriber::fmt()
