@@ -12,10 +12,15 @@ use std::collections::HashSet;
 use uuid::Uuid;
 
 pub fn routes() -> Router<PgPool> {
-    Router::new().route(
-        "/api/v1/tenants/{tenant}/devices/{device}/communication",
-        get(status).put(configure),
-    )
+    Router::new()
+        .route(
+            "/api/v1/tenants/{tenant}/devices/{device}/communication",
+            get(status).put(configure),
+        )
+        .route(
+            "/api/v1/tenants/{tenant}/devices/{device}/communication/interval",
+            axum::routing::put(set_interval),
+        )
 }
 
 #[derive(Deserialize, Serialize, sqlx::FromRow)]
@@ -83,14 +88,86 @@ async fn status(
     .bind(device)
     .fetch_one(&mut *tx)
     .await?;
+    let interval: Option<i32> = sqlx::query_scalar(
+        "SELECT expected_interval_seconds FROM devices WHERE tenant_id=$1 AND id=$2",
+    )
+    .bind(tenant)
+    .bind(device)
+    .fetch_one(&mut *tx)
+    .await?;
+    let now = Utc::now();
+    let state = reception_state(interval, last, now);
     tx.commit().await?;
     Ok(Json(serde_json::json!({
+        "expected_interval_seconds": interval,
+        "reception_state": state,
+        "checked_at": now,
         "mappings": mappings,
         "last_received_at": last,
         "normalized_push": true,
         "mapped_push": !mappings.is_empty(),
         "pull_implemented": false
     })))
+}
+
+fn reception_state(
+    interval: Option<i32>,
+    last: Option<DateTime<Utc>>,
+    now: DateTime<Utc>,
+) -> &'static str {
+    match (interval, last) {
+        (None, _) => "unconfigured",
+        (Some(_), None) => "never_received",
+        (Some(seconds), Some(last)) => {
+            let age = now.signed_duration_since(last);
+            let period = chrono::Duration::seconds(i64::from(seconds));
+            if age <= period {
+                "receiving"
+            } else if age <= period * 3 {
+                "delayed"
+            } else {
+                "stale"
+            }
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct IntervalInput {
+    expected_interval_seconds: Option<i32>,
+}
+
+async fn set_interval(
+    State(db): State<PgPool>,
+    headers: HeaderMap,
+    Path((tenant, device)): Path<(Uuid, Uuid)>,
+    Json(input): Json<IntervalInput>,
+) -> Result<StatusCode, ApiError> {
+    registry::admin(&db, &headers, tenant).await?;
+    if input
+        .expected_interval_seconds
+        .is_some_and(|s| !(10..=604800).contains(&s))
+    {
+        return Err(ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_interval",
+        ));
+    }
+    let mut tx = tenant_tx(&db, tenant).await?;
+    let result = sqlx::query(
+        "UPDATE devices SET expected_interval_seconds=$3 WHERE tenant_id=$1 AND id=$2",
+    )
+    .bind(tenant)
+    .bind(device)
+    .bind(input.expected_interval_seconds)
+    .execute(&mut *tx)
+    .await?;
+    if result.rows_affected() == 0 {
+        return Err(ApiError(StatusCode::NOT_FOUND, "device_not_found"));
+    }
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 fn valid_external_key(key: &str) -> bool {
@@ -190,6 +267,18 @@ impl ExternalEvent {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reception_boundaries() {
+        let now = Utc::now();
+        let past = |s| now - chrono::Duration::seconds(s);
+        assert_eq!(reception_state(None, Some(now), now), "unconfigured");
+        assert_eq!(reception_state(Some(60), None, now), "never_received");
+        assert_eq!(reception_state(Some(60), Some(past(60)), now), "receiving");
+        assert_eq!(reception_state(Some(60), Some(past(61)), now), "delayed");
+        assert_eq!(reception_state(Some(60), Some(past(180)), now), "delayed");
+        assert_eq!(reception_state(Some(60), Some(past(181)), now), "stale");
+    }
+
     #[test]
     fn external_keys_allow_vendor_fields() {
         assert!(valid_external_key("BattV_Avg"));

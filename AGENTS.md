@@ -1,6 +1,6 @@
 # Marivect implementation rules
 
-Read README.md, docs/STATUS.md and docs/AI_INSTRUCTIONS_REMOTE_MONITORING.md first. The latter is the product specification; the current repository is only its skeleton.
+Read README.md, docs/STATUS.md and docs/AI_INSTRUCTIONS_REMOTE_MONITORING.md first. The latter is the product specification; README describes the current implementation; the product specification describes the target scope.
 
 - Preserve Docker/Compose workflow. Modular Rust monolith with separate API/worker processes, PostgreSQL only initially.
 - Never infer tenant identity from an unverified client tenant header or payload. Service credentials and human memberships are separate identities.
@@ -11,3 +11,5 @@ Read README.md, docs/STATUS.md and docs/AI_INSTRUCTIONS_REMOTE_MONITORING.md fir
 - Keep secrets out of git/logs. Do not commit generated .env or demo tokens.
 - For implemented behavior run meaningful isolation tests, fmt/Clippy/tests and frontend typecheck/build. Report unavailable checks honestly.
 - Complete human auth/RBAC before exposing any tenant management endpoints.
+
+- Every functional change must update README.md in the same commit, including current development version, implemented features, deployment/upgrade instructions and known limitations where relevant. Keep UI version and API documentation aligned; never claim unverified integrations or tests passed.

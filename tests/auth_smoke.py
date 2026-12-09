@@ -131,6 +131,12 @@ class AuthSmoke(unittest.TestCase):
         def push(body):
             req=urllib.request.Request(URL+'/api/v1/ingest/mapped',data=json.dumps(body).encode(),headers={'Authorization':'Bearer '+d['source_token'],'Content-Type':'application/json'})
             with urllib.request.urlopen(req,timeout=15) as response:return json.load(response)
+        self.assertEqual(b.call(path+'/communication/interval',{'expected_interval_seconds':60},method='PUT')[0],403)
+        self.assertEqual(b.call(path+'/communication/interval',{'expected_interval_seconds':9},csrf,method='PUT')[0],422)
+        self.assertEqual(b.call(path+'/communication/interval',{'expected_interval_seconds':600},csrf,method='PUT')[0],204)
+        status,comm,_=b.call(path+'/communication')
+        self.assertEqual(status,200)
+        self.assertEqual(comm['reception_state'],'never_received')
         self.assertFalse(push(raw)['duplicate'])
         self.assertEqual(b.call(path+'/communication',{'mappings':[]},csrf,method='PUT')[0],204)
         self.assertTrue(push(raw)['duplicate'])
@@ -141,6 +147,8 @@ class AuthSmoke(unittest.TestCase):
         self.assertEqual(status,200)
         self.assertIsNotNone(comm['last_received_at'])
         self.assertFalse(comm['mapped_push'])
+        self.assertEqual(comm['expected_interval_seconds'],600)
+        self.assertEqual(comm['reception_state'],'receiving')
         v,vcsrf=self.login(self.viewer)
         self.assertEqual(v.call(path+'/communication')[0],403)
         with self.assertRaises(urllib.error.HTTPError) as err:

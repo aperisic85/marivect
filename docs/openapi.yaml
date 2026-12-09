@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Marivect development API
-  version: 0.2.0
+  version: 0.4.1
 servers:
 - url: /
 paths:
@@ -61,10 +61,7 @@ paths:
         '415':
           description: Content type must be application/json
         '422':
-          description: Invalid schema
-          time: null
-          key: null
-          unit or value: null
+          description: Invalid schema, time, key, unit or value
         '500':
           description: Internal error; retry with same message ID and payload
   /api/v1/source/latest:
@@ -288,6 +285,61 @@ paths:
         '401': *id001
         '403': *id002
         '500': *id003
+  /api/v1/tenants/{tenant}/devices/{device}/communication:
+    parameters:
+    - {name: tenant, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: device, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      security: [{userSession: []}]
+      responses:
+        '200':
+          description: Mappings, last_received_at, expected_interval_seconds, reception_state, checked_at and push/pull capability flags
+        '403': {description: Access denied}
+        '404': {description: Device not found}
+    put:
+      security: [{userSession: []}]
+      description: Administrator with matching Origin and CSRF; atomically replaces mappings.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mappings]
+              properties:
+                mappings:
+                  type: array
+                  maxItems: 128
+                  items:
+                    type: object
+                    required: [external_key, sensor_id]
+                    properties:
+                      external_key: {type: string, maxLength: 120}
+                      sensor_id: {type: string, format: uuid}
+      responses:
+        '204': {description: Saved}
+        '403': {description: Access denied}
+        '422': {description: Invalid mapping}
+  /api/v1/tenants/{tenant}/devices/{device}/communication/interval:
+    parameters:
+    - {name: tenant, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: device, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      security: [{userSession: []}]
+      description: Administrator with matching Origin and CSRF; null disables reception monitoring.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expected_interval_seconds: {type: integer, nullable: true, minimum: 10, maximum: 604800}
+      responses:
+        '204': {description: Saved}
+        '403': {description: Access denied}
+        '404': {description: Device not found}
+        '422': {description: Invalid interval}
 components:
   securitySchemes:
     sourceToken:

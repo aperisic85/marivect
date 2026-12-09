@@ -1,8 +1,32 @@
-# Marivect — razvojna verzija 0.2
+# Marivect — razvojna verzija 0.4.1
 
 Multitenant nadzor udaljene opreme: Rust/Axum/Tokio + SQLx/PostgreSQL 17 + React/TypeScript/Vite. Docker i Docker Compose dio su osnovnog načina rada.
 
 **Postojeća instalacija 0.1:** prati [docs/UPGRADE_0.2.md](docs/UPGRADE_0.2.md). Nadogradnja čuva `.env`, prvu primijenjenu migraciju i postojeće podatke. Ne briši bazu.
+
+## Nadogradnja postojeće instalacije (0.2–0.4)
+
+Sačuvaj postojeću .env datoteku i sigurnosnu kopiju baze. Ne prepisuj već primijenjene migracije. Nakon git pull:
+
+```sh
+docker compose build api frontend
+docker compose up -d db
+docker compose run --rm migrate
+docker compose up -d --force-recreate api worker frontend
+```
+
+Ako koristiš sudo za Docker, dodaj ga naredbama. Migracije 0003–0006 dodaju lokacije, katalog, mapiranje i interval prijama bez brisanja postojećih mjerenja. Ne pokreći seed na postojećoj produkcijskoj bazi.
+
+## Pristup preko lokalne mreže
+
+U postojeću .env dodaj ili prilagodi:
+
+```ini
+HTTP_PORT=8097
+APP_ORIGIN=http://192.168.50.19:8097
+```
+
+IP je primjer: upiši stvarnu adresu servera. APP_ORIGIN mora biti identičan adresi preglednika, bez završne kose crte. Za pristup s istog računala zadani origin je http://localhost:8097. Nginx sluša na svim IPv4 sučeljima servera; ograniči pristup vatrozidom na pouzdanu LAN mrežu. Za produkciju koristi TLS i sigurne kolačiće. Baza i API nisu izloženi na host portovima.
 
 ## Nova instalacija
 
@@ -16,7 +40,7 @@ docker compose --profile tools run --rm --pull never seed
 python3 scripts/create-user.py --email tvoj@email.hr
 ```
 
-Otvori **http://localhost:8097** i prijavi se lozinkom koju si postavio. Seed stvara dvije demo organizacije i uređaje, bez lažnih mjerenja. `create-user.py` stvara korisnika/admina organizacije A, a može dodati članstvo i u drugoj organizaciji. Detalji su u uputama za nadogradnju.
+Otvori adresu iz APP_ORIGIN (zadano **http://localhost:8097**) i prijavi se lozinkom koju si postavio. Seed stvara dvije demo organizacije i uređaje, bez lažnih mjerenja. `create-user.py` stvara korisnika/admina organizacije A, a može dodati članstvo i u drugoj organizaciji. Detalji su u uputama za nadogradnju.
 
 ```sh
 python3 scripts/simulate-push.py --source A
@@ -38,7 +62,11 @@ Za ove naredbe ne trebaju `sudo`, `source .env` ni korisnički login. Servisni t
 - Normalizirani push, validacija ključeva i jedinica, trajni događaji/mjerenja, deduplikacija po tenant/uređaj/message_id i konflikt 409 za drugačiji payload istog ID-a.
 - Stariji ili jednako star zapis ne mijenja noviji latest. Povijesni zapisi ostaju u bazi, ali history API i grafovi još nisu dodani.
 - Latest osvježavanje svakih 15 s; nepostojeće mjerenje je null, ne nula. Razvojni prag zastarjelosti 5 min nije komunikacijski online/offline status.
+- Registar lokacija s koordinatama, metapodaci uređaja, katalog standardnih i tenant parametara te dodavanje i preimenovanje brojčanih kanala.
+- Mapirani JSON PUSH na /api/v1/ingest/mapped; mapiranje vanjskih polja na interne kanale, provjera jedinica, pohrana izvornog događaja i deduplikacija.
+- Očekivani interval prijama po uređaju (10–604800 s ili isključeno); status redovit, kasni, zastarjelo, nema podataka ili nije konfigurirano. Kašnjenje >1 interval, zastarjelo >3 intervala. Status nije mrežni ping; ponovljeni isti događaj ne osvježava vrijeme.
 - Adapter ugovor i worker heartbeat; nema lažnog dohvata ni naredbi.
+- Detalji: [registar 0.3](docs/REGISTRY_0.3.md), [komunikacija 0.4](docs/COMMUNICATION_0.4.md).
 
 ## Struktura
 
@@ -69,7 +97,7 @@ Frontend provjera: `docker compose build frontend` radi `npm ci`, TypeScript i V
 
 ## Sigurnost i operacije
 
-Sustav je još razvojna verzija. Compose izlaže samo Nginx na `127.0.0.1:<HTTP_PORT>`; baza i API nemaju host port. Lokalni HTTP cookie ima `COOKIE_SECURE=false` u Composeu. Kod API-ja zadana vrijednost je Secure=true ako varijabla nije eksplicitno false. Produkcija zahtijeva TLS i točan `APP_ORIGIN`. Iza drugog reverse proxyja pravilno definirati login rate limiting; ne vjerovati proizvoljnom klijentskom IP headeru.
+Sustav je još razvojna verzija. Compose izlaže samo Nginx na `0.0.0.0:<HTTP_PORT>` (zadano 8097); baza i API nemaju host port. Lokalni HTTP cookie ima `COOKIE_SECURE=false` u Composeu. Kod API-ja zadana vrijednost je Secure=true ako varijabla nije eksplicitno false. Produkcija zahtijeva TLS i točan `APP_ORIGIN`. Iza drugog reverse proxyja pravilno definirati login rate limiting; ne vjerovati proizvoljnom klijentskom IP headeru.
 
 Globalne identity tablice nemaju runtime table grant. Uske SECURITY DEFINER funkcije omogućuju samo potrebne operacije. Memberships imaju posebnu auth RLS SELECT politiku radi razrješavanja članstava prije odabira tenanta. Credentials imaju auth SELECT lookup i INSERT politiku koja zahtijeva odgovarajući tenant kontekst. Runtime ne čita hashove servisnih tokena izravno.
 
@@ -88,7 +116,7 @@ Named volume `pgdata` ostaje nakon `down`. **`down -v` briše bazu.** Backup/res
 
 ## Nastavak
 
-1. Tenant siguran CRUD lokacija i proširena administracija uređaja/senzora; sigurna rotacija i opoziv servisnih tokena, audit.
+1. Sigurna rotacija i opoziv servisnih tokena, audit, prošireni lifecycle uređaja i senzora.
 2. History API i grafovi; tekst/logičke vrijednosti, retencija i asinkroni ingest sa statusima.
 3. Trajni scheduler i pull simulator; potvrđeni Campbell HTTP adapter tek nakon poznatog modela/firmwarea, formata i sigurnih mrežnih profila.
 4. Potvrđena ChirpStack verzija, webhook fixture, decoder/mapping i DevEUI/application allowlist.

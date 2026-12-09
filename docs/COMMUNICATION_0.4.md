@@ -15,3 +15,6 @@ This is Marivect's own adapter JSON contract, not Campbell's native protocol. It
 GET /api/v1/tenants/{tenant}/devices/{device}/communication returns mappings, last_received_at, normalized_push, mapped_push, pull_implemented. PUT with {"mappings":[{"external_key":"BattV_Avg","sensor_id":"<uuid>"}]} replaces all mappings atomically; empty array disables mapped ingestion for new events. Admin session, Origin and CSRF required. Last received timestamp is not an online status.
 
 Migration 0005 preserves existing data. Native Campbell HTTP/PakBus transport, poll scheduler, retry logs, integration credentials and general multi-source registry remain unimplemented. Tests added, CI pending.
+
+## 0.4.1 — reception monitoring
+GET communication also returns expected_interval_seconds (nullable), reception_state and checked_at. PUT /communication/interval with {"expected_interval_seconds":600} configures the interval; null disables it. Admin, Origin and CSRF required. Allowed 10–604800 seconds. State: unconfigured if interval null; never_received if no processed event; receiving up to one interval; delayed up to three; stale after three. Duplicate retries do not refresh last_received_at. This is reception freshness, not physical connectivity. Migration 0006. Tests added, execution pending.
