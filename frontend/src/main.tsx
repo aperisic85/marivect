@@ -7,13 +7,13 @@ type Member={tenant_id:string;name:string;role:'tenant_admin'|'operator'|'viewer
 type Me={user:{email:string;csrf_token:string};memberships:Member[]};
 type Device={id:string;name:string;capabilities:string[];site_id:string|null;manufacturer:string|null;model:string|null;serial_number:string|null};
 type Site={id:string;name:string;description:string;latitude:number|null;longitude:number|null};
-type Reading={key:string;unit:string;value:number|null;observed_at:string|null;received_at:string|null;quality:string};
+type Reading={key:string;label?:string|null;unit:string;value:number|null;observed_at:string|null;received_at:string|null;quality:string};
 const roles={tenant_admin:'Administrator',operator:'Operater',viewer:'Pregled'};
 async function api<T>(url:string,options:RequestInit={},signal?:AbortSignal):Promise<T>{
  const r=await fetch(url,{...options,signal,credentials:'same-origin'});
  if(!r.ok){const b=await r.json().catch(()=>null);const code=b?.error?.code;
  if(r.status===401&&!url.endsWith('/login')){client.removeQueries({queryKey:['tenant']});void client.invalidateQueries({queryKey:['me']});}
- const messages:Record<string,string>={invalid_login:'E-mail ili lozinka nisu ispravni.',invalid_origin:'Otvori aplikaciju preko localhost adrese iz README-a.',csrf_required:'Osvježi stranicu i pokušaj ponovno.',admin_required:'Potreban je administrator.',tenant_access_denied:'Nemaš pristup organizaciji.',invalid_device:'Provjeri podatke uređaja.',invalid_site:'Provjeri naziv i koordinate lokacije.',site_in_use:'Lokacija ima povezane uređaje. Prvo ih premjesti.',site_not_found:'Lokacija nije pronađena.',login_required:'Sesija je istekla. Prijavi se ponovno.'};
+ const messages:Record<string,string>={invalid_login:'E-mail ili lozinka nisu ispravni.',invalid_origin:'Otvori aplikaciju preko localhost adrese iz README-a.',csrf_required:'Osvježi stranicu i pokušaj ponovno.',admin_required:'Potreban je administrator.',tenant_access_denied:'Nemaš pristup organizaciji.',invalid_device:'Provjeri podatke uređaja.',duplicate_key:'Ključ već postoji.',invalid_parameter:'Provjeri parametar.',invalid_sensor:'Provjeri mjerni kanal.',sensor_limit:'Najviše 128 kanala po uređaju.',invalid_site:'Provjeri naziv i koordinate lokacije.',site_in_use:'Lokacija ima povezane uređaje. Prvo ih premjesti.',site_not_found:'Lokacija nije pronađena.',login_required:'Sesija je istekla. Prijavi se ponovno.'};
  throw new Error(messages[code]??(r.status===429?'Previše pokušaja. Pričekaj.':`Zahtjev nije uspio (${r.status}).`));}
  return r.status===204?undefined as T:r.json();
 }
@@ -28,7 +28,7 @@ function Login({done}:{done:()=>void}){
 function Values({tenant,device}:{tenant:string;device:Device}){
  const q=useQuery<{measurements:Reading[]}>({queryKey:['tenant',tenant,'device',device.id],queryFn:({signal})=>api(`/api/v1/tenants/${tenant}/devices/${device.id}/latest`,{},signal),refetchInterval:15000});
  return <section><div className="section-title"><div><div className="eyebrow">DETALJ UREĐAJA</div><h2>{device.name}</h2></div><span className="pill">Push API</span></div><p className="hint">{device.id}</p>
- {q.isPending&&<p role="status">Učitavam mjerenja…</p>}{q.isError&&<p role="alert">{q.error.message}</p>}{q.data&&<><p className="hint">Osvježeno {new Date(q.dataUpdatedAt).toLocaleTimeString('hr-HR')} · svakih 15 s · {Intl.DateTimeFormat().resolvedOptions().timeZone}</p><div className="grid">{q.data.measurements.map(m=><article key={m.key}><span>{m.key}</span><h2>{m.value??'—'} <small>{m.unit}</small></h2><p>{m.observed_at?new Date(m.observed_at).toLocaleString('hr-HR'):'Podaci još nisu primljeni.'}</p>{m.received_at&&<p className="hint">Primljeno: {new Date(m.received_at).toLocaleString('hr-HR')}</p>}<p className="hint">Kvaliteta: {m.quality}</p>{m.observed_at&&Date.now()-Date.parse(m.observed_at)>300000&&<b>Zastarjelo mjerenje (&gt; 5 min, razvojni prag)</b>}</article>)}</div></>}
+ {q.isPending&&<p role="status">Učitavam mjerenja…</p>}{q.isError&&<p role="alert">{q.error.message}</p>}{q.data&&<><p className="hint">Osvježeno {new Date(q.dataUpdatedAt).toLocaleTimeString('hr-HR')} · svakih 15 s · {Intl.DateTimeFormat().resolvedOptions().timeZone}</p><div className="grid">{q.data.measurements.map(m=><article key={m.key}><span>{m.label??m.key}</span><h2>{m.value??'—'} <small>{m.unit}</small></h2><p>{m.observed_at?new Date(m.observed_at).toLocaleString('hr-HR'):'Podaci još nisu primljeni.'}</p>{m.received_at&&<p className="hint">Primljeno: {new Date(m.received_at).toLocaleString('hr-HR')}</p>}<p className="hint">Kvaliteta: {m.quality}</p>{m.observed_at&&Date.now()-Date.parse(m.observed_at)>300000&&<b>Zastarjelo mjerenje (&gt; 5 min, razvojni prag)</b>}</article>)}</div></>}
  </section>;
 }
 function Create({tenant,csrf,done}:{tenant:string;csrf:string;done:()=>void}){
@@ -68,14 +68,46 @@ function DeviceMetadata({tenant,csrf,device,sites,admin}:{tenant:string;csrf:str
  <label>Proizvođač<input maxLength={120} value={manufacturer} onChange={e=>setManufacturer(e.target.value)}/></label><label>Model<input maxLength={120} value={model} onChange={e=>setModel(e.target.value)}/></label><label>Serijski broj<input maxLength={120} value={serial} onChange={e=>setSerial(e.target.value)}/></label>
  {error&&<p role="alert">{error}</p>}<button disabled={busy}>Spremi uređaj</button><button type="button" disabled={busy} className="secondary" onClick={()=>setEditing(false)}>Odustani</button></form>}</section>;
 }
+type Parameter={code:string;label:string;unit:string;builtin:boolean};
+type Catalog={parameters:Parameter[];units:string[]};
+type Sensor={id:string;key:string;label:string|null;unit:string};
+function ChannelFields({catalog,code,setCode,label,setLabel,unit,setUnit}:{catalog:Catalog;code:string;setCode:(v:string)=>void;label:string;setLabel:(v:string)=>void;unit:string;setUnit:(v:string)=>void}){
+ return <><label>Ključ<input required pattern="[A-Za-z0-9_]{1,64}" maxLength={64} value={code} onChange={e=>setCode(e.target.value)}/></label>
+ <label>Naziv<input required maxLength={120} value={label} onChange={e=>setLabel(e.target.value)}/></label>
+ <label>Jedinica<input list="measurement-units" maxLength={32} value={unit} onChange={e=>setUnit(e.target.value)}/></label>
+ <datalist id="measurement-units">{catalog.units.map(u=><option key={u} value={u}/>)}</datalist></>;
+}
+function CatalogPanel({tenant,csrf,admin,catalog}:{tenant:string;csrf:string;admin:boolean;catalog:Catalog}){
+ const [adding,setAdding]=useState(false),[code,setCode]=useState(''),[label,setLabel]=useState(''),[unit,setUnit]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ return <section><div className="section-title"><h2>Mjerni parametri</h2>{admin&&<button className="secondary" onClick={()=>setAdding(!adding)}>+ Vlastiti parametar</button>}</div>
+ <details><summary>Katalog ({catalog.parameters.length})</summary><ul>{catalog.parameters.map(p=><li key={p.code}>{p.label} ({p.unit||'bez jedinice'}) — {p.code}{!p.builtin?' · vlastiti':''}</li>)}</ul></details>
+ {admin&&adding&&<form onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');try{await api('/api/v1/tenants/'+tenant+'/catalog',post({code,label,unit},csrf));await client.invalidateQueries({queryKey:['tenant',tenant,'catalog']});setAdding(false);setCode('');setLabel('');setUnit('');}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}>
+ <label>Ključ<input required pattern="[A-Za-z0-9_]{1,64}" value={code} onChange={e=>setCode(e.target.value)}/></label><label>Naziv<input required maxLength={120} value={label} onChange={e=>setLabel(e.target.value)}/></label><label>Jedinica<input maxLength={32} value={unit} onChange={e=>setUnit(e.target.value)}/></label>
+ {error&&<p role="alert">{error}</p>}<button disabled={busy}>Spremi parametar</button></form>}</section>;
+}
+function Channels({tenant,csrf,device,admin,catalog}:{tenant:string;csrf:string;device:Device;admin:boolean;catalog:Catalog}){
+ const path='/api/v1/tenants/'+tenant+'/devices/'+device.id+'/sensors';
+ const q=useQuery<{sensors:Sensor[]}>({queryKey:['tenant',tenant,'sensors',device.id],queryFn:({signal})=>api(path,{},signal)});
+ const [adding,setAdding]=useState(false),[code,setCode]=useState(''),[label,setLabel]=useState(''),[unit,setUnit]=useState(''),[preset,setPreset]=useState(''),[rename,setRename]=useState(''),[newLabel,setNewLabel]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ async function refresh(){await client.invalidateQueries({queryKey:['tenant',tenant,'sensors',device.id]});await client.invalidateQueries({queryKey:['tenant',tenant,'device',device.id]});}
+ return <section><div className="section-title"><h2>Mjerni kanali</h2>{admin&&<button className="secondary" onClick={()=>setAdding(!adding)}>+ Dodaj kanal</button>}</div>
+ {q.isPending&&<p>Učitavam kanale…</p>}{q.isError&&<p role="alert">{q.error.message}</p>}
+ {q.data?.sensors.map(s=><article key={s.id}><strong>{s.label??s.key}</strong><p>{s.key} · {s.unit||'bez jedinice'}</p>{admin&&<button className="secondary" onClick={()=>{setRename(s.id);setNewLabel(s.label??s.key);setError('');}}>Uredi naziv</button>}
+ {admin&&rename===s.id&&<form onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');try{await api(path+'/'+s.id,{...post({label:newLabel},csrf),method:'PUT'});await refresh();setRename('');}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}><label>Naziv<input required maxLength={120} value={newLabel} onChange={e=>setNewLabel(e.target.value)}/></label><button disabled={busy}>Spremi naziv</button><button type="button" className="secondary" onClick={()=>setRename('')}>Odustani</button></form>}</article>)}
+ {admin&&adding&&<form onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');try{await api(path,post({key:code,label,unit},csrf));await refresh();setAdding(false);setPreset('');setCode('');setLabel('');setUnit('');}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}>
+ <label>Predložak<select value={preset} onChange={e=>{setPreset(e.target.value);const p=catalog.parameters.find(p=>p.code===e.target.value);if(p){setCode(p.code);setLabel(p.label);setUnit(p.unit);}else{setCode('');setLabel('');setUnit('');}}}><option value="">Ručni unos</option>{catalog.parameters.map(p=><option key={p.code} value={p.code}>{p.label} ({p.unit})</option>)}</select></label>
+ <ChannelFields catalog={catalog} code={code} setCode={setCode} label={label} setLabel={setLabel} unit={unit} setUnit={setUnit}/><p className="hint">Ključ i jedinica ostaju nepromjenjivi radi postojećih podataka.</p><button disabled={busy}>Spremi kanal</button></form>}
+ {error&&<p role="alert">{error}</p>}</section>;
+}
 function Board({member,csrf}:{member:Member;csrf:string}){
  const tenant=member.tenant_id;const [selected,setSelected]=useState(''),[adding,setAdding]=useState(false);
  const q=useQuery<{devices:Device[];limit:number}>({queryKey:['tenant',tenant,'devices'],queryFn:({signal})=>api(`/api/v1/tenants/${tenant}/devices`,{},signal),refetchInterval:30000});
  const sq=useQuery<{sites:Site[]}>({queryKey:['tenant',tenant,'sites'],queryFn:({signal})=>api('/api/v1/tenants/'+tenant+'/sites',{},signal)});
+ const cq=useQuery<Catalog>({queryKey:['tenant',tenant,'catalog'],queryFn:({signal})=>api('/api/v1/tenants/'+tenant+'/catalog',{},signal)});
  const device=q.data?.devices.find(d=>d.id===selected)??q.data?.devices[0];
- return <>{sq.isError&&<p role="alert">{sq.error.message}</p>}{sq.isPending&&<p role="status">Učitavam lokacije…</p>}{sq.data&&<Sites tenant={tenant} csrf={csrf} admin={member.role==='tenant_admin'} sites={sq.data.sites}/>}<section><div className="section-title"><div><div className="eyebrow">UDALJENA OPREMA</div><h2>{member.name}</h2></div>{member.role==='tenant_admin'&&<button className="secondary" onClick={()=>setAdding(!adding)}>{adding?'Zatvori obrazac':'+ Dodaj uređaj'}</button>}</div>
+ return <>{cq.isError&&<p role="alert">{cq.error.message}</p>}{cq.data&&<CatalogPanel tenant={tenant} csrf={csrf} admin={member.role==='tenant_admin'} catalog={cq.data}/>}{sq.isError&&<p role="alert">{sq.error.message}</p>}{sq.isPending&&<p role="status">Učitavam lokacije…</p>}{sq.data&&<Sites tenant={tenant} csrf={csrf} admin={member.role==='tenant_admin'} sites={sq.data.sites}/>}<section><div className="section-title"><div><div className="eyebrow">UDALJENA OPREMA</div><h2>{member.name}</h2></div>{member.role==='tenant_admin'&&<button className="secondary" onClick={()=>setAdding(!adding)}>{adding?'Zatvori obrazac':'+ Dodaj uređaj'}</button>}</div>
  {q.isPending&&<p role="status">Učitavam uređaje…</p>}{q.isError&&<p role="alert">{q.error.message}</p>}{q.data&&<><p className="hint">Uloga: {roles[member.role]} · uređaji: {q.data.devices.length}{q.data.devices.length===q.data.limit?' · prikaz ograničen na 200':''}</p>{!q.data.devices.length&&<p>Nema uređaja u ovoj organizaciji.</p>}<div className="device-list">{q.data.devices.map(d=><button key={d.id} className={d.id===device?.id?'device selected':'device'} onClick={()=>setSelected(d.id)}><strong>{d.name}</strong><span>{sq.data?.sites.find(s=>s.id===d.site_id)?.name??'Bez lokacije'} · {d.capabilities.join(' · ')}</span></button>)}</div></>}
- </section>{adding&&member.role==='tenant_admin'&&<Create tenant={tenant} csrf={csrf} done={()=>void client.invalidateQueries({queryKey:['tenant',tenant,'devices']})}/>}{device&&sq.data&&<DeviceMetadata key={device.id} tenant={tenant} csrf={csrf} device={device} sites={sq.data.sites} admin={member.role==='tenant_admin'}/>}{device&&<Values key={device.id} tenant={tenant} device={device}/>}</>;
+ </section>{adding&&member.role==='tenant_admin'&&<Create tenant={tenant} csrf={csrf} done={()=>void client.invalidateQueries({queryKey:['tenant',tenant,'devices']})}/>}{device&&sq.data&&<DeviceMetadata key={device.id} tenant={tenant} csrf={csrf} device={device} sites={sq.data.sites} admin={member.role==='tenant_admin'}/>}{device&&cq.data&&<Channels key={device.id} tenant={tenant} csrf={csrf} device={device} admin={member.role==='tenant_admin'} catalog={cq.data}/>}{device&&<Values key={device.id} tenant={tenant} device={device}/>}</>;
 }
 function App(){
  const [tenant,setTenant]=useState(''),[error,setError]=useState('');

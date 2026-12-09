@@ -89,6 +89,33 @@ class AuthSmoke(unittest.TestCase):
         self.assertEqual(viewer.call(f'/api/v1/tenants/{B}/sites',site,vcsrf)[0],403)
         self.assertEqual(b.call(path,dict(meta,site_id=None),csrf,method='PUT')[0],204)
         self.assertEqual(b.call(root+'/sites/'+sid,csrf=csrf,method='DELETE')[0],204)
+    def test_catalog_and_channels(self):
+        b,csrf=self.login(self.admin)
+        root=f'/api/v1/tenants/{A}'
+        status,cat,_=b.call(root+'/catalog')
+        self.assertEqual(status,200)
+        self.assertIn('battery_voltage',[p['code'] for p in cat['parameters']])
+        code='custom_'+uuid.uuid4().hex
+        param={'code':code,'label':'Custom channel','unit':'mA'}
+        self.assertEqual(b.call(root+'/catalog',param,csrf)[0],201)
+        self.assertEqual(b.call(root+'/catalog',param,csrf)[0],409)
+        v,vcsrf=self.login(self.viewer)
+        status,other,_=v.call(f'/api/v1/tenants/{B}/catalog')
+        self.assertEqual(status,200)
+        self.assertNotIn(code,[p['code'] for p in other['parameters']])
+        self.assertEqual(v.call(f'/api/v1/tenants/{B}/catalog',param,vcsrf)[0],403)
+        status,d,_=b.call(root+'/devices',{'name':'Channel test','sensors':[{'key':'voltage','unit':'V'}]},csrf)
+        self.assertEqual(status,201)
+        path=root+'/devices/'+d['device_id']+'/sensors'
+        channel={'key':code,'label':'Current','unit':'mA'}
+        self.assertEqual(b.call(path,channel)[0],403)
+        status,sensor,_=b.call(path,channel,csrf)
+        self.assertEqual(status,201)
+        self.assertEqual(b.call(path,channel,csrf)[0],409)
+        self.assertEqual(b.call(path+'/'+sensor['id'],{'label':'New label'},csrf,method='PUT')[0],204)
+        status,rows,_=b.call(path)
+        self.assertEqual(status,200)
+        self.assertEqual(next(s for s in rows['sensors'] if s['key']==code)['label'],'New label')
     def test_login_origin_and_wrong_password(self):
         b=Browser();self.assertEqual(b.call('/api/v1/auth/login',{'email':self.admin,'password':self.password},origin='http://untrusted.invalid')[0],403)
         self.assertEqual(b.call('/api/v1/auth/login',{'email':self.admin,'password':'wrong-password'})[0],401)

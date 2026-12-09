@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 pub mod adapters;
 pub mod auth;
+pub mod catalog;
 pub mod console;
 pub mod registry;
 

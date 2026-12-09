@@ -16,10 +16,13 @@ pub fn routes() -> Router<PgPool> {
             "/api/v1/tenants/{tenant}/sites/{site}",
             put(update).delete(remove),
         )
-        .route("/api/v1/tenants/{tenant}/devices/{device}", put(device_update))
+        .route(
+            "/api/v1/tenants/{tenant}/devices/{device}",
+            put(device_update),
+        )
 }
 
-async fn admin(db: &PgPool, headers: &HeaderMap, tenant: Uuid) -> Result<(), ApiError> {
+pub(crate) async fn admin(db: &PgPool, headers: &HeaderMap, tenant: Uuid) -> Result<(), ApiError> {
     let session = auth::session(db, headers).await?;
     auth::csrf(headers, &session)?;
     if auth::access(db, headers, tenant).await?.role != "tenant_admin" {
@@ -47,7 +50,7 @@ struct SiteInput {
     longitude: Option<f64>,
 }
 
-fn valid_name(s: &str) -> bool {
+pub(crate) fn valid_name(s: &str) -> bool {
     !s.trim().is_empty() && s.len() <= 120 && !s.chars().any(char::is_control)
 }
 
@@ -132,7 +135,10 @@ async fn update(
 }
 
 fn foreign_key_error(error: sqlx::Error, code: &'static str) -> ApiError {
-    if error.as_database_error().is_some_and(|e| e.is_foreign_key_violation()) {
+    if error
+        .as_database_error()
+        .is_some_and(|e| e.is_foreign_key_violation())
+    {
         ApiError(StatusCode::CONFLICT, code)
     } else {
         error.into()
