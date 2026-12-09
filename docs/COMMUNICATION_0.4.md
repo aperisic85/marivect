@@ -1,0 +1,17 @@
+# Marivect 0.4 — mapped JSON push increment
+
+External field names are mapped to existing numeric channels per device. The device's existing bearer credential determines tenant and device. A mapping is one-to-one, exact case, and requires the original measurement unit to match the channel. No conversion.
+
+POST /api/v1/ingest/mapped
+Authorization: Bearer <device token>
+Content-Type: application/json
+
+```json
+{"message_id":"station:123","observed_at":"2026-12-09T08:00:00Z","measurements":[{"field":"BattV_Avg","value":12.6,"unit":"V"}]}
+```
+
+This is Marivect's own adapter JSON contract, not Campbell's native protocol. It can be sent by a gateway or a compatible custom datalogger program. The existing normalized endpoint remains unchanged. Message IDs share the device namespace; a conflicting payload returns 409. Mapped raw payload is retained before normalization; identical retry after changing mapping returns the original event. Configuration and ingestion use the same transaction advisory lock.
+
+GET /api/v1/tenants/{tenant}/devices/{device}/communication returns mappings, last_received_at, normalized_push, mapped_push, pull_implemented. PUT with {"mappings":[{"external_key":"BattV_Avg","sensor_id":"<uuid>"}]} replaces all mappings atomically; empty array disables mapped ingestion for new events. Admin session, Origin and CSRF required. Last received timestamp is not an online status.
+
+Migration 0005 preserves existing data. Native Campbell HTTP/PakBus transport, poll scheduler, retry logs, integration credentials and general multi-source registry remain unimplemented. Tests added, CI pending.
