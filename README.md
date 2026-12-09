@@ -1,4 +1,4 @@
-# Marivect — razvojna verzija 0.4.1
+# Marivect — razvojna verzija 0.4.2
 
 Multitenant nadzor udaljene opreme: Rust/Axum/Tokio + SQLx/PostgreSQL 17 + React/TypeScript/Vite. Docker i Docker Compose dio su osnovnog načina rada.
 
@@ -15,7 +15,7 @@ docker compose run --rm migrate
 docker compose up -d --force-recreate api worker frontend
 ```
 
-Ako koristiš sudo za Docker, dodaj ga naredbama. Migracije 0003–0006 dodaju lokacije, katalog, mapiranje i interval prijama bez brisanja postojećih mjerenja. Ne pokreći seed na postojećoj produkcijskoj bazi.
+Ako koristiš sudo za Docker, dodaj ga naredbama. Migracije 0003–0007 dodaju lokacije, katalog, mapiranje, interval prijama i scheduler bez brisanja postojećih mjerenja. Ne pokreći seed na postojećoj produkcijskoj bazi.
 
 ## Pristup preko lokalne mreže
 
@@ -65,7 +65,7 @@ Za ove naredbe ne trebaju `sudo`, `source .env` ni korisnički login. Servisni t
 - Registar lokacija s koordinatama, metapodaci uređaja, katalog standardnih i tenant parametara te dodavanje i preimenovanje brojčanih kanala.
 - Mapirani JSON PUSH na /api/v1/ingest/mapped; mapiranje vanjskih polja na interne kanale, provjera jedinica, pohrana izvornog događaja i deduplikacija.
 - Očekivani interval prijama po uređaju (10–604800 s ili isključeno); status redovit, kasni, zastarjelo, nema podataka ili nije konfigurirano. Kašnjenje >1 interval, zastarjelo >3 intervala. Status nije mrežni ping; ponovljeni isti događaj ne osvježava vrijeme.
-- Adapter ugovor i worker heartbeat; nema lažnog dohvata ni naredbi.
+- Trajni razvojni scheduler simulator: interval, uključenje, sljedeći ciklus, posljednji ciklus i brojač izvršenja; worker provjerava dospjele rasporede svakih 5 s. Ne kontaktira uređaj niti generira mjerenja. Campbell PULL još nije implementiran.
 - Detalji: [registar 0.3](docs/REGISTRY_0.3.md), [komunikacija 0.4](docs/COMMUNICATION_0.4.md).
 
 ## Struktura
@@ -118,7 +118,7 @@ Named volume `pgdata` ostaje nakon `down`. **`down -v` briše bazu.** Backup/res
 
 1. Sigurna rotacija i opoziv servisnih tokena, audit, prošireni lifecycle uređaja i senzora.
 2. History API i grafovi; tekst/logičke vrijednosti, retencija i asinkroni ingest sa statusima.
-3. Trajni scheduler i pull simulator; potvrđeni Campbell HTTP adapter tek nakon poznatog modela/firmwarea, formata i sigurnih mrežnih profila.
+3. Stvarni transport, lease/retry i cursor za dohvat; potvrđeni Campbell HTTP adapter tek nakon poznatog modela/firmwarea, formata i sigurnih mrežnih profila.
 4. Potvrđena ChirpStack verzija, webhook fixture, decoder/mapping i DevEUI/application allowlist.
 5. Alarmi, karta s atribucijom, obavijesti i provjerene capability naredbe.
 

@@ -154,6 +154,25 @@ class AuthSmoke(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as err:
             push(dict(raw,message_id='new:'+uuid.uuid4().hex))
         self.assertEqual(err.exception.code,422)
+    def test_scheduler_config(self):
+        b,csrf=self.login(self.admin)
+        root=f'/api/v1/tenants/{A}'
+        status,d,_=b.call(root+'/devices',{'name':'Scheduler test','sensors':[{'key':'voltage','unit':'V'}]},csrf)
+        self.assertEqual(status,201)
+        device=root+'/devices/'+d['device_id']
+        status,sensors,_=b.call(device+'/sensors')
+        self.assertEqual(status,200)
+        path=device+'/poll-simulator'
+        config={'sensor_id':sensors['sensors'][0]['id'],'interval_seconds':10,'enabled':False}
+        self.assertEqual(b.call(path,config,method='PUT')[0],403)
+        self.assertEqual(b.call(path,dict(config,interval_seconds=1),csrf,method='PUT')[0],422)
+        self.assertEqual(b.call(path,config,csrf,method='PUT')[0],204)
+        status,data,_=b.call(path)
+        self.assertEqual(status,200)
+        self.assertFalse(data['schedule']['enabled'])
+        self.assertEqual(data['schedule']['run_count'],0)
+        v,_=self.login(self.viewer)
+        self.assertEqual(v.call(path)[0],403)
     def test_login_origin_and_wrong_password(self):
         b=Browser();self.assertEqual(b.call('/api/v1/auth/login',{'email':self.admin,'password':self.password},origin='http://untrusted.invalid')[0],403)
         self.assertEqual(b.call('/api/v1/auth/login',{'email':self.admin,'password':'wrong-password'})[0],401)

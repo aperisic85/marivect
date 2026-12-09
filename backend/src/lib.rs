@@ -15,6 +15,7 @@ pub mod catalog;
 pub mod communication;
 pub mod console;
 pub mod registry;
+pub mod scheduler;
 
 pub fn logging() {
     tracing_subscriber::fmt()

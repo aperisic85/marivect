@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Marivect development API
-  version: 0.4.1
+  version: 0.4.2
 servers:
 - url: /
 paths:
@@ -340,6 +340,34 @@ paths:
         '403': {description: Access denied}
         '404': {description: Device not found}
         '422': {description: Invalid interval}
+  /api/v1/tenants/{tenant}/devices/{device}/poll-simulator:
+    parameters:
+    - {name: tenant, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: device, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      security: [{userSession: []}]
+      responses:
+        '200': {description: Nullable scheduler simulator configuration and run counters}
+        '403': {description: Access denied}
+        '404': {description: Device not found}
+    put:
+      security: [{userSession: []}]
+      description: Administrator with Origin and CSRF. Configures scheduling only, not physical polling.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sensor_id, interval_seconds, enabled]
+              properties:
+                sensor_id: {type: string, format: uuid}
+                interval_seconds: {type: integer, minimum: 10, maximum: 604800}
+                enabled: {type: boolean}
+      responses:
+        '204': {description: Saved}
+        '403': {description: Access denied}
+        '422': {description: Invalid sensor or interval}
 components:
   securitySchemes:
     sourceToken:

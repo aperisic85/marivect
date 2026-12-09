@@ -18,3 +18,6 @@ Migration 0005 preserves existing data. Native Campbell HTTP/PakBus transport, p
 
 ## 0.4.1 — reception monitoring
 GET communication also returns expected_interval_seconds (nullable), reception_state and checked_at. PUT /communication/interval with {"expected_interval_seconds":600} configures the interval; null disables it. Admin, Origin and CSRF required. Allowed 10–604800 seconds. State: unconfigured if interval null; never_received if no processed event; receiving up to one interval; delayed up to three; stale after three. Duplicate retries do not refresh last_received_at. This is reception freshness, not physical connectivity. Migration 0006. Tests added, execution pending.
+
+## 0.4.2 — durable scheduler simulator
+GET/PUT /api/v1/tenants/{tenant}/devices/{device}/poll-simulator. PUT requires admin session, Origin and CSRF, with sensor_id, interval_seconds (10–604800), enabled. GET returns nullable schedule, next_due_at, last_run_at and run_count. Worker checks due schedules every 5 seconds and atomically advances each due schedule under tenant RLS. Concurrent workers cannot increment the same due cycle twice. No network request, measurement, cursor or physical success is simulated. Real transport, leases and retry policy remain pending. Migration 0007; CI verification pending.
