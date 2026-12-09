@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Simulator vlastitog normaliziranog JSON-a; nije izvorni Campbell protokol."""
 import argparse, datetime, json, os, pathlib, urllib.request, urllib.error
+path=pathlib.Path(__file__).resolve().parents[1]/'.env'
+config=dict(line.split('=',1) for line in path.read_text().splitlines() if line and not line.startswith('#') and '=' in line) if path.exists() else {}
 p=argparse.ArgumentParser(description=__doc__)
-p.add_argument('--url',default='http://localhost:8080')
+p.add_argument('--url',default='http://localhost:'+os.environ.get('HTTP_PORT',config.get('HTTP_PORT','8097')))
 p.add_argument('--source',choices=['A','B'],help='Procitaj demo token iz lokalne .env datoteke')
 p.add_argument('--message-id');p.add_argument('--value',type=float,default=12.8)
 a=p.parse_args();token=os.environ.get('SOURCE_TOKEN','')
 if a.source:
-    path=pathlib.Path(__file__).resolve().parents[1]/'.env'
-    config=dict(line.split('=',1) for line in path.read_text().splitlines() if line and not line.startswith('#') and '=' in line)
     token=config.get('DEMO_TOKEN_'+a.source,'')
 if len(token)<32:raise SystemExit('Nedostaje token. Koristi --source A ili --source B, ili postavi SOURCE_TOKEN. Sudo nije potreban.')
 now=datetime.datetime.now(datetime.timezone.utc)

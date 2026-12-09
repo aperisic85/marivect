@@ -12,4 +12,5 @@ EXPOSE 8080
 CMD ["api"]
 
 FROM build AS checks
+RUN rustup component add rustfmt clippy
 CMD ["sh", "-c", "cargo fmt --all -- --check && cargo clippy --locked --workspace --all-targets -- -D warnings && cargo test --locked --workspace"]

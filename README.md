@@ -16,7 +16,7 @@ docker compose --profile tools run --rm --pull never seed
 python3 scripts/create-user.py --email tvoj@email.hr
 ```
 
-Otvori **http://localhost:8080** i prijavi se lozinkom koju si postavio. Seed stvara dvije demo organizacije i uređaje, bez lažnih mjerenja. `create-user.py` stvara korisnika/admina organizacije A, a može dodati članstvo i u drugoj organizaciji. Detalji su u uputama za nadogradnju.
+Otvori **http://localhost:8097** i prijavi se lozinkom koju si postavio. Seed stvara dvije demo organizacije i uređaje, bez lažnih mjerenja. `create-user.py` stvara korisnika/admina organizacije A, a može dodati članstvo i u drugoj organizaciji. Detalji su u uputama za nadogradnju.
 
 ```sh
 python3 scripts/simulate-push.py --source A
