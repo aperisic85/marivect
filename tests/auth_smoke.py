@@ -14,10 +14,10 @@ def provision(email,password,tenant,role):
     subprocess.run(cmd,input=password+'\n',text=True,env=env,cwd=ROOT,check=True,capture_output=True)
 class Browser:
     def __init__(self):self.cookies=http.cookiejar.CookieJar();self.opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.cookies))
-    def call(self,path,body=None,csrf=None,origin=ORIGIN):
+    def call(self,path,body=None,csrf=None,origin=ORIGIN,method=None):
         headers={'Content-Type':'application/json','Origin':origin}
         if csrf:headers['X-CSRF-Token']=csrf
-        r=urllib.request.Request(URL+path,data=None if body is None else json.dumps(body).encode(),headers=headers)
+        r=urllib.request.Request(URL+path,data=None if body is None else json.dumps(body).encode(),headers=headers,method=method)
         try:
             with self.opener.open(r,timeout=15) as response:
                 return response.status,(json.load(response) if response.status!=204 else None),response.headers
@@ -65,6 +65,30 @@ class AuthSmoke(unittest.TestCase):
             urllib.request.urlopen(replay,timeout=15)
         self.assertEqual(expired.exception.code,401)
         self.assertEqual(b.call('/api/v1/auth/me')[0],401)
+    def test_site_registry(self):
+        b,csrf=self.login(self.admin)
+        root=f'/api/v1/tenants/{A}'
+        site={'name':'Site '+uuid.uuid4().hex,'latitude':43.5,'longitude':16.4}
+        self.assertEqual(b.call(root+'/sites',site)[0],403)
+        self.assertEqual(b.call(root+'/sites',dict(site,latitude=99),csrf)[0],422)
+        status,created,_=b.call(root+'/sites',site,csrf)
+        self.assertEqual(status,201)
+        sid=created['id']
+        status,listed,_=b.call(root+'/sites')
+        self.assertEqual(status,200)
+        self.assertIn(sid,[s['id'] for s in listed['sites']])
+        self.assertEqual(b.call(root+'/sites/'+sid,dict(site,name='Updated'),csrf,method='PUT')[0],200)
+        status,d,_=b.call(root+'/devices',{'name':'Registry test','sensors':[{'key':'voltage','unit':'V'}]},csrf)
+        self.assertEqual(status,201)
+        path=root+'/devices/'+d['device_id']
+        meta={'name':'CR300','site_id':sid,'manufacturer':'Campbell Scientific'}
+        self.assertEqual(b.call(path,meta,csrf,method='PUT')[0],204)
+        self.assertEqual(b.call(root+'/sites/'+sid,csrf=csrf,method='DELETE')[0],409)
+        viewer,vcsrf=self.login(self.viewer)
+        self.assertEqual(viewer.call(root+'/sites')[0],403)
+        self.assertEqual(viewer.call(f'/api/v1/tenants/{B}/sites',site,vcsrf)[0],403)
+        self.assertEqual(b.call(path,dict(meta,site_id=None),csrf,method='PUT')[0],204)
+        self.assertEqual(b.call(root+'/sites/'+sid,csrf=csrf,method='DELETE')[0],204)
     def test_login_origin_and_wrong_password(self):
         b=Browser();self.assertEqual(b.call('/api/v1/auth/login',{'email':self.admin,'password':self.password},origin='http://untrusted.invalid')[0],403)
         self.assertEqual(b.call('/api/v1/auth/login',{'email':self.admin,'password':'wrong-password'})[0],401)
