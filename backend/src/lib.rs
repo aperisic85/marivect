@@ -12,6 +12,7 @@ use uuid::Uuid;
 pub mod adapters;
 pub mod auth;
 pub mod campbell;
+pub mod campbell_http;
 pub mod catalog;
 pub mod communication;
 pub mod console;

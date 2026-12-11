@@ -84,7 +84,9 @@ pub fn query(table: &str, next: Option<u32>) -> anyhow::Result<String> {
     anyhow::ensure!(
         !table.is_empty()
             && table.len() <= 64
-            && table.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'),
+            && table
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_'),
         "invalid table name"
     );
     let (mode, p1) = match next {

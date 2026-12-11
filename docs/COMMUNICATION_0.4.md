@@ -24,3 +24,6 @@ GET/PUT /api/v1/tenants/{tenant}/devices/{device}/poll-simulator. PUT requires a
 
 ## 0.4.3 — Campbell decoder foundation
 Rust module campbell.rs parses documented CSIJSON head.fields and data rows, validates row width, exact numeric field and unit, and explicit clock offset. Builds DataQuery most-recent and inclusive since-record paths. No HTTP transport, cursor persistence or scheduler integration yet. Firmware and physical response must be verified before enabling network polling. Documentation: https://help.campbellsci.com/datalogger-api/ and https://help.campbellsci.com/crbasic/cr300/Content/Info/webserverapicommands1.htm . No migration required. Unit tests added; CI pending.
+
+## 0.4.4 — read-only HTTP probe
+Actual bounded HTTP DataQuery via curl (already in runtime image), exact deployment allowlist of private IPv4 endpoints, no redirects or proxy. Separate tools-profile container with egress only. No auth, worker integration, ingestion or durable cursor yet. No migration. Run probe against actual logger to establish firmware response schema. CI pending.

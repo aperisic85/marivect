@@ -1,4 +1,4 @@
-# Marivect — razvojna verzija 0.4.3
+# Marivect — razvojna verzija 0.4.4
 
 Multitenant nadzor udaljene opreme: Rust/Axum/Tokio + SQLx/PostgreSQL 17 + React/TypeScript/Vite. Docker i Docker Compose dio su osnovnog načina rada.
 
@@ -66,7 +66,7 @@ Za ove naredbe ne trebaju `sudo`, `source .env` ni korisnički login. Servisni t
 - Mapirani JSON PUSH na /api/v1/ingest/mapped; mapiranje vanjskih polja na interne kanale, provjera jedinica, pohrana izvornog događaja i deduplikacija.
 - Očekivani interval prijama po uređaju (10–604800 s ili isključeno); status redovit, kasni, zastarjelo, nema podataka ili nije konfigurirano. Kašnjenje >1 interval, zastarjelo >3 intervala. Status nije mrežni ping; ponovljeni isti događaj ne osvježava vrijeme.
 - Trajni razvojni scheduler simulator: interval, uključenje, sljedeći ciklus, posljednji ciklus i brojač izvršenja; worker provjerava dospjele rasporede svakih 5 s. Ne kontaktira uređaj niti generira mjerenja. Campbell PULL još nije implementiran.
-- Campbell CSIJSON DataQuery parser, provjera sheme, brojčanih vrijednosti i jedinica, eksplicitna vremenska zona uređaja i izrada most-recent/since-record upita. Mrežni transport, automatski dohvat i trajni cursor još nisu implementirani.
+- Campbell CSIJSON DataQuery parser, provjera sheme, brojčanih vrijednosti i jedinica, eksplicitna vremenska zona uređaja i izrada most-recent/since-record upita. HTTP transport za ručni read-only probe je dodan; automatski dohvat i trajni cursor još nisu implementirani.
 - Detalji: [registar 0.3](docs/REGISTRY_0.3.md), [komunikacija 0.4](docs/COMMUNICATION_0.4.md).
 
 ## Struktura
@@ -123,10 +123,21 @@ Named volume `pgdata` ostaje nakon `down`. **`down -v` briše bazu.** Backup/res
 4. Potvrđena ChirpStack verzija, webhook fixture, decoder/mapping i DevEUI/application allowlist.
 5. Alarmi, karta s atribucijom, obavijesti i provjerene capability naredbe.
 
-Campbell decoder je implementiran prema dokumentaciji, ali fizički uređaj nije verificiran. HTTP transport, PakBus, ChirpStack webhook i downlink nisu implementirani. Simulator koristi vlastiti JSON ugovor.
+Campbell decoder je implementiran prema dokumentaciji, ali fizički uređaj nije verificiran. Automatski HTTP PULL, PakBus, ChirpStack webhook i downlink nisu implementirani. Simulator koristi vlastiti JSON ugovor.
 
 ## Ovisnosti
 
 Axum 0.8, Tokio 1, SQLx 0.8, Argon2 0.5.3, React 19, Vite 7 i TypeScript 5.9. Docker frontend koristi Node 22. Cargo/npm lock datoteke su uključene; Rust build koristi `--locked`. Docker slike još nisu digest-pinane.
 
 Službene reference: https://docs.rs/argon2/0.5.3/argon2/ , https://docs.rs/axum/latest/ , https://www.postgresql.org/docs/17/ddl-rowsecurity.html , https://vite.dev/guide/ .
+
+## Campbell HTTP dijagnostika (0.4.4)
+
+U .env dodaj točne dopuštene privatne IPv4 adrese i portove, npr. `CAMPBELL_ALLOWED_ENDPOINTS=192.168.10.20:80`. Primjer je ilustrativan. Pokreni:
+
+```sh
+docker compose build api
+docker compose --profile tools run --rm campbell-probe 192.168.10.20:80 Table1
+```
+
+Probe izvršava stvarni read-only DataQuery i prikazuje polja, jedinice, broj zapisa i vremena (najviše pet). Ne pohranjuje mjerenja. Možeš dodati treći argument, broj sljedećeg zapisa. Nema autentikacije u ovoj fazi; koristi samo izoliranu pouzdanu mrežu. Poseban probe kontejner nema pristup internoj DB mreži. Ograniči izlaznu mrežu i vatrozidom; aplikacijska allowlista nije zamjena za firewall. Timeout 12 s, limit odgovora 2 MiB, bez DNS-a, proxyja i preusmjeravanja. Worker ostaje na internoj mreži dok se ne potvrdi stvarni odgovor uređaja. Nema nove migracije.
