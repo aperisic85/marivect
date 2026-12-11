@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Marivect development API
-  version: 0.4.5
+  version: 0.4.6
 servers:
 - url: /
 paths:
@@ -368,6 +368,51 @@ paths:
         '204': {description: Saved}
         '403': {description: Access denied}
         '422': {description: Invalid sensor or interval}
+  /api/v1/tenants/{tenant}/devices/{device}/campbell:
+    parameters:
+    - {name: tenant, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: device, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      security: [{userSession: []}]
+      responses:
+        '200': {description: Nullable profile and selected tables; polling not implemented}
+        '403': {description: Access denied}
+        '404': {description: Device not found}
+    put:
+      security: [{userSession: []}]
+      description: Administrator with Origin and CSRF. Saves configuration only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint, clock_offset_minutes, tables]
+              properties:
+                endpoint: {type: string}
+                clock_offset_minutes: {type: integer, minimum: -840, maximum: 840}
+                credential_ref: {type: string, nullable: true}
+                tables:
+                  type: array
+                  maxItems: 32
+                  items:
+                    type: object
+                    required: [table_name, interval_seconds, initial_records, selected]
+                    properties:
+                      table_name: {type: string}
+                      interval_seconds: {type: integer, minimum: 10, maximum: 604800}
+                      initial_records: {type: integer, minimum: 1, maximum: 1000}
+                      selected: {type: boolean}
+      responses:
+        '204': {description: Saved}
+        '403': {description: Access denied}
+        '422': {description: Invalid profile}
+    delete:
+      security: [{userSession: []}]
+      description: Administrator with Origin and CSRF; removes configuration only.
+      responses:
+        '204': {description: Removed}
+        '403': {description: Access denied}
 components:
   securitySchemes:
     sourceToken:

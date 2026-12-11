@@ -30,3 +30,6 @@ Actual bounded HTTP DataQuery via curl (already in runtime image), exact deploym
 
 ## 0.4.5 — datalog-all compatibility
 Optional u64 record number, nullable data and units, finite numeric strings; authenticated DataQuery and BrowseSymbols (type 6 tables) via isolated probe. Basic credentials supplied through stdin, deployment environment only. HTTP is plaintext; restrict to trusted network. No automatic polling, GUI, durable cursor or migration. No real-device verification yet.
+
+## 0.4.6 — Campbell configuration registry
+Migration 0008, tenant-scoped profile and up to 32 tables, atomic replace, admin/CSRF validation, exact deployment-approved endpoint, fixed clock offset, initial records and interval. Credential reference is metadata only; no secrets stored or resolved. Configuration UI only, no automatic polling or network discovery from GUI. CLI probe remains available. CI pending.

@@ -1,4 +1,4 @@
-# Marivect — razvojna verzija 0.4.5
+# Marivect — razvojna verzija 0.4.6
 
 Multitenant nadzor udaljene opreme: Rust/Axum/Tokio + SQLx/PostgreSQL 17 + React/TypeScript/Vite. Docker i Docker Compose dio su osnovnog načina rada.
 
@@ -15,7 +15,7 @@ docker compose run --rm migrate
 docker compose up -d --force-recreate api worker frontend
 ```
 
-Ako koristiš sudo za Docker, dodaj ga naredbama. Migracije 0003–0007 dodaju lokacije, katalog, mapiranje, interval prijama i scheduler bez brisanja postojećih mjerenja. Ne pokreći seed na postojećoj produkcijskoj bazi.
+Ako koristiš sudo za Docker, dodaj ga naredbama. Migracije 0003–0008 dodaju lokacije, katalog, mapiranje, interval prijama scheduler i Campbell profile bez brisanja postojećih mjerenja. Ne pokreći seed na postojećoj produkcijskoj bazi.
 
 ## Pristup preko lokalne mreže
 
@@ -140,7 +140,7 @@ docker compose build api
 docker compose --profile tools run --rm campbell-probe 192.168.10.20:80 Table1
 ```
 
-Probe izvršava stvarni read-only DataQuery i prikazuje polja, jedinice, broj zapisa i vremena (najviše pet). Ne pohranjuje mjerenja. Možeš dodati treći argument, broj sljedećeg zapisa. Podržana je opcionalna Basic autentikacija. HTTP ne šifrira vjerodajnice; koristi samo izoliranu pouzdanu mrežu ili VPN. Poseban probe kontejner nema pristup internoj DB mreži. Ograniči izlaznu mrežu i vatrozidom; aplikacijska allowlista nije zamjena za firewall. Timeout 12 s, limit odgovora 2 MiB, bez DNS-a, proxyja i preusmjeravanja. Worker ostaje na internoj mreži dok se ne potvrdi stvarni odgovor uređaja. Nema nove migracije.
+Probe izvršava stvarni read-only DataQuery i prikazuje polja, jedinice, broj zapisa i vremena (najviše pet). Ne pohranjuje mjerenja. Možeš dodati treći argument, broj sljedećeg zapisa. Podržana je opcionalna Basic autentikacija. HTTP ne šifrira vjerodajnice; koristi samo izoliranu pouzdanu mrežu ili VPN. Poseban probe kontejner nema pristup internoj DB mreži. Ograniči izlaznu mrežu i vatrozidom; aplikacijska allowlista nije zamjena za firewall. Timeout 12 s, limit odgovora 2 MiB, bez DNS-a, proxyja i preusmjeravanja. Worker ostaje na internoj mreži dok se ne potvrdi stvarni odgovor uređaja. Za ovu dijagnostiku nije potrebna posebna migracija.
 
 ### Otkrivanje tablica i autentikacija
 
@@ -152,4 +152,8 @@ U .env po potrebi postavi CAMPBELL_USERNAME i CAMPBELL_PASSWORD (ne commitati). 
 docker compose --profile tools run --rm campbell-probe 192.168.10.20:80 --browse
 ```
 
-Za odabranu tablicu ponovi DataQuery probe iz prethodnog primjera. GUI konfiguracija, višestruki profili, automatski worker, trajni cursor i DDNS još nisu implementirani. Transport zasad ostaje curl kako bi Cargo.lock ostao nepromijenjen. Nema nove migracije.
+Za odabranu tablicu ponovi DataQuery probe iz prethodnog primjera. GUI konfiguracija po uređaju i više tablica dodani su u 0.4.6; automatski worker, trajni cursor i DDNS još nisu implementirani. Transport zasad ostaje curl kako bi Cargo.lock ostao nepromijenjen. Nema nove migracije.
+
+## Campbell komunikacijski profili (0.4.6)
+
+Migracija 0008 dodaje tenant-scoped profile i tablice. U detaljima uređaja odaberi Campbell PULL, postavi privatni IPv4:port (mora biti u CAMPBELL_ALLOWED_ENDPOINTS na serveru), UTC pomak sata u minutama, opcionalnu referencu vjerodajnice te do 32 tablice s intervalom 10–604800 s, početnim brojem zapisa 1–1000 i odabirom. Referenca je rezervirana za buduće povezivanje sa server-side tajnama; lozinke se ne spremaju u bazu. Tablice se zasad unose ručno, probe --browse ostaje za otkrivanje. Spremanje ne pokreće mrežni dohvat. GET/PUT/DELETE /api/v1/tenants/{tenant}/devices/{device}/campbell; mutacije zahtijevaju admin, Origin i CSRF. Brisanje konfiguracije ne briše mjerenja. Nakon promjene allowliste ponovno kreiraj API kontejner. CI nije još potvrđen.

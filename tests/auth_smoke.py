@@ -36,6 +36,21 @@ class AuthSmoke(unittest.TestCase):
         browser=Browser();status,body,headers=browser.call('/api/v1/auth/login',{'email':address,'password':self.password})
         self.assertEqual(status,200);self.assertIn('HttpOnly',headers['Set-Cookie']);self.assertIn('SameSite=Strict',headers['Set-Cookie'])
         return browser,body['csrf_token']
+    def test_campbell_profile_access(self):
+        b,csrf=self.login(self.admin)
+        root=f'/api/v1/tenants/{A}/devices'
+        status,d,_=b.call(root,{'name':'Campbell profile test','sensors':[{'key':'voltage','unit':'V'}]},csrf)
+        self.assertEqual(status,201)
+        path=root+'/'+d['device_id']+'/campbell'
+        status,data,_=b.call(path)
+        self.assertEqual(status,200)
+        self.assertIsNone(data['profile'])
+        config={'endpoint':'127.0.0.1:80','clock_offset_minutes':0,'credential_ref':None,'tables':[]}
+        self.assertEqual(b.call(path,config,method='PUT')[0],403)
+        self.assertEqual(b.call(path,config,csrf,method='PUT')[0],422)
+        v,_=self.login(self.viewer)
+        self.assertEqual(v.call(path)[0],403)
+        self.assertEqual(b.call(path,csrf=csrf,method='DELETE')[0],204)
     def test_isolation_and_csrf_and_logout(self):
         b,csrf=self.login(self.admin)
         status,me,_=b.call('/api/v1/auth/me');self.assertEqual(status,200)

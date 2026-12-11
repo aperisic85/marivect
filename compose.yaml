@@ -12,6 +12,7 @@ x-backend: &backend
     RUST_LOG: marivect=info,tower_http=info
     APP_ORIGIN: ${APP_ORIGIN:-http://localhost:${HTTP_PORT:-8097}}
     COOKIE_SECURE: "false"
+    CAMPBELL_ALLOWED_ENDPOINTS: ${CAMPBELL_ALLOWED_ENDPOINTS:-}
   networks: [internal]
 
 services:
