@@ -6,7 +6,7 @@ use serde::Deserialize;
 pub struct Field {
     pub name: String,
     #[serde(default)]
-    pub units: String,
+    pub units: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -17,16 +17,21 @@ pub struct Header {
 #[derive(Debug, Deserialize)]
 pub struct Record {
     pub time: String,
-    pub no: u32,
+    pub no: Option<u64>,
     pub vals: Vec<serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct DataQuery {
     pub head: Header,
+    #[serde(default, deserialize_with = "null_data")]
     pub data: Vec<Record>,
     #[serde(default)]
     pub more: bool,
+}
+
+fn null_data<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Record>, D::Error> {
+    Ok(Option::<Vec<Record>>::deserialize(d)?.unwrap_or_default())
 }
 
 impl DataQuery {
@@ -69,18 +74,18 @@ impl DataQuery {
             .head
             .fields
             .iter()
-            .position(|f| f.name == field && f.units == unit)
+            .position(|f| f.name == field && f.units.as_deref() == Some(unit))
             .ok_or_else(|| anyhow::anyhow!("field or unit mismatch"))?;
         row.vals
             .get(index)
-            .and_then(serde_json::Value::as_f64)
+            .and_then(|v| v.as_f64().or_else(|| v.as_str()?.parse::<f64>().ok()))
             .filter(|v| v.is_finite())
             .ok_or_else(|| anyhow::anyhow!("non-numeric measurement"))
     }
 }
 
 /// since-record is inclusive. Cursor must be saved only after durable ingestion.
-pub fn query(table: &str, next: Option<u32>) -> anyhow::Result<String> {
+pub fn query(table: &str, next: Option<u64>) -> anyhow::Result<String> {
     anyhow::ensure!(
         !table.is_empty()
             && table.len() <= 64
@@ -109,7 +114,7 @@ mod tests {
         )
         .unwrap();
         let row = &response.data[0];
-        assert_eq!(row.no, 42);
+        assert_eq!(row.no, Some(42));
         assert_eq!(response.numeric(row, "BattV_Avg", "V").unwrap(), 12.6);
         assert!(response.numeric(row, "BattV_Avg", "mV").is_err());
         let offset = FixedOffset::east_opt(3600).unwrap();
@@ -117,6 +122,21 @@ mod tests {
             DataQuery::timestamp(row, offset).unwrap().to_rfc3339(),
             "2026-12-09T09:00:00+00:00"
         );
+    }
+
+    #[test]
+    fn supports_missing_record_number_null_data_and_numeric_strings() {
+        let response = DataQuery::parse(
+            br#"{"head":{"fields":[{"name":"x","units":"V"}]},"data":[{"time":"2026-12-09T10:00:00","vals":["12.6"]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(response.data[0].no, None);
+        assert_eq!(response.numeric(&response.data[0], "x", "V").unwrap(), 12.6);
+        let empty = DataQuery::parse(
+            br#"{"head":{"fields":[{"name":"x","units":null}]},"data":null}"#,
+        )
+        .unwrap();
+        assert!(empty.data.is_empty());
     }
 
     #[test]

@@ -69,6 +69,8 @@ services:
     command: []
     environment:
       CAMPBELL_ALLOWED_ENDPOINTS: ${CAMPBELL_ALLOWED_ENDPOINTS:-}
+      CAMPBELL_USERNAME: ${CAMPBELL_USERNAME:-}
+      CAMPBELL_PASSWORD: ${CAMPBELL_PASSWORD:-}
     networks: [poll_egress]
   seed:
     <<: *backend

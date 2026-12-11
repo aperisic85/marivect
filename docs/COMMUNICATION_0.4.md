@@ -27,3 +27,6 @@ Rust module campbell.rs parses documented CSIJSON head.fields and data rows, val
 
 ## 0.4.4 — read-only HTTP probe
 Actual bounded HTTP DataQuery via curl (already in runtime image), exact deployment allowlist of private IPv4 endpoints, no redirects or proxy. Separate tools-profile container with egress only. No auth, worker integration, ingestion or durable cursor yet. No migration. Run probe against actual logger to establish firmware response schema. CI pending.
+
+## 0.4.5 — datalog-all compatibility
+Optional u64 record number, nullable data and units, finite numeric strings; authenticated DataQuery and BrowseSymbols (type 6 tables) via isolated probe. Basic credentials supplied through stdin, deployment environment only. HTTP is plaintext; restrict to trusted network. No automatic polling, GUI, durable cursor or migration. No real-device verification yet.

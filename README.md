@@ -1,4 +1,4 @@
-# Marivect — razvojna verzija 0.4.4
+# Marivect — razvojna verzija 0.4.5
 
 Multitenant nadzor udaljene opreme: Rust/Axum/Tokio + SQLx/PostgreSQL 17 + React/TypeScript/Vite. Docker i Docker Compose dio su osnovnog načina rada.
 
@@ -131,7 +131,7 @@ Axum 0.8, Tokio 1, SQLx 0.8, Argon2 0.5.3, React 19, Vite 7 i TypeScript 5.9. Do
 
 Službene reference: https://docs.rs/argon2/0.5.3/argon2/ , https://docs.rs/axum/latest/ , https://www.postgresql.org/docs/17/ddl-rowsecurity.html , https://vite.dev/guide/ .
 
-## Campbell HTTP dijagnostika (0.4.4)
+## Campbell HTTP dijagnostika (0.4.5)
 
 U .env dodaj točne dopuštene privatne IPv4 adrese i portove, npr. `CAMPBELL_ALLOWED_ENDPOINTS=192.168.10.20:80`. Primjer je ilustrativan. Pokreni:
 
@@ -140,4 +140,16 @@ docker compose build api
 docker compose --profile tools run --rm campbell-probe 192.168.10.20:80 Table1
 ```
 
-Probe izvršava stvarni read-only DataQuery i prikazuje polja, jedinice, broj zapisa i vremena (najviše pet). Ne pohranjuje mjerenja. Možeš dodati treći argument, broj sljedećeg zapisa. Nema autentikacije u ovoj fazi; koristi samo izoliranu pouzdanu mrežu. Poseban probe kontejner nema pristup internoj DB mreži. Ograniči izlaznu mrežu i vatrozidom; aplikacijska allowlista nije zamjena za firewall. Timeout 12 s, limit odgovora 2 MiB, bez DNS-a, proxyja i preusmjeravanja. Worker ostaje na internoj mreži dok se ne potvrdi stvarni odgovor uređaja. Nema nove migracije.
+Probe izvršava stvarni read-only DataQuery i prikazuje polja, jedinice, broj zapisa i vremena (najviše pet). Ne pohranjuje mjerenja. Možeš dodati treći argument, broj sljedećeg zapisa. Podržana je opcionalna Basic autentikacija. HTTP ne šifrira vjerodajnice; koristi samo izoliranu pouzdanu mrežu ili VPN. Poseban probe kontejner nema pristup internoj DB mreži. Ograniči izlaznu mrežu i vatrozidom; aplikacijska allowlista nije zamjena za firewall. Timeout 12 s, limit odgovora 2 MiB, bez DNS-a, proxyja i preusmjeravanja. Worker ostaje na internoj mreži dok se ne potvrdi stvarni odgovor uređaja. Nema nove migracije.
+
+### Otkrivanje tablica i autentikacija
+
+Na temelju iskustva iz datalog-all, decoder prihvaća opcionalni 64-bitni broj zapisa, null/prazne podatke, opcionalne jedinice i konačne numeričke stringove. Jedinice se ne pretpostavljaju niti automatski pretvaraju.
+
+U .env po potrebi postavi CAMPBELL_USERNAME i CAMPBELL_PASSWORD (ne commitati). Lozinka se curl procesu predaje kroz stdin, ne kroz argumente. Koristi read-only račun. Otkrivanje tablica (BrowseSymbols):
+
+```sh
+docker compose --profile tools run --rm campbell-probe 192.168.10.20:80 --browse
+```
+
+Za odabranu tablicu ponovi DataQuery probe iz prethodnog primjera. GUI konfiguracija, višestruki profili, automatski worker, trajni cursor i DDNS još nisu implementirani. Transport zasad ostaje curl kako bi Cargo.lock ostao nepromijenjen. Nema nove migracije.
