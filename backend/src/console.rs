@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 pub fn routes() -> Router<PgPool> {
     Router::new()
+        .merge(crate::monitor::routes())
         .route(
             "/api/v1/tenants/{tenant}/devices",
             get(devices).post(create),

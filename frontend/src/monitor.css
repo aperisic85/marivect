@@ -1,0 +1,468 @@
+body {
+  background: #f1f5f6;
+  color: #152e38;
+}
+main {
+  max-width: 1680px;
+  padding-top: 0;
+}
+header {
+  margin: 0 -32px 16px;
+  padding: 15px 32px;
+  background: #102f3a;
+  color: white;
+  gap: 12px;
+}
+header .mark {
+  background: #1b544f;
+  color: #83ebcf;
+  width: 44px;
+  height: 44px;
+  font-size: 23px;
+}
+header h1 {
+  font-size: 21px;
+  letter-spacing: -0.6px;
+}
+header p {
+  font-size: 13px;
+  color: #b9d1da;
+}
+header .badge {
+  background: #224650;
+  color: #d9ebe9;
+}
+.toolbar {
+  padding: 10px 18px;
+  gap: 16px;
+  margin-bottom: 12px;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.toolbar > div:nth-child(2) {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.toolbar .hint,
+.toolbar label,
+.toolbar .secondary {
+  margin: 0;
+}
+.toolbar select,
+.toolbar button {
+  padding: 8px 14px;
+}
+.navigation {
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  gap: 16px;
+}
+.navigation button,
+.navigation button.active {
+  border-radius: 0;
+  background: transparent;
+  padding: 12px 8px;
+  border-bottom: 3px solid transparent;
+}
+.navigation button.active {
+  color: #08685e;
+  border-color: #078577;
+}
+.monitor {
+  --muted: #546c77;
+  --line: #dbe5e8;
+  --green: #006f63;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.monitorTitle,
+.stationHead,
+.readout,
+.scale,
+.stats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.monitorTitle {
+  margin: 16px 0;
+}
+.monitor h1,
+.monitor h2,
+.monitor h3 {
+  margin: 0;
+  letter-spacing: -0.45px;
+}
+.monitor h1 {
+  font-size: 26px;
+}
+.monitor h3 {
+  font-size: 18px;
+}
+.monitorTitle span,
+.channels time,
+.stations span,
+.scale,
+.stats,
+.readout,
+.stationHead > div {
+  color: var(--muted);
+  font-size: 13px;
+}
+.totals,
+.channels,
+.workspace {
+  display: grid;
+  gap: 12px;
+}
+.totals {
+  grid-template-columns: repeat(5, 1fr);
+  margin-bottom: 20px;
+}
+.monitor button {
+  font-size: 14px;
+}
+.totals button,
+.channels button,
+.workspace aside,
+.trend,
+.stationHead {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 2px 3px #18384304;
+  padding: 18px;
+  color: #1a3641;
+  text-align: left;
+  min-width: 0;
+}
+.totals button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 14px;
+  flex-wrap: wrap;
+}
+.totals strong {
+  margin-left: auto;
+  font-size: 23px;
+}
+.monitor [aria-pressed="true"] {
+  border-color: #128578;
+  box-shadow: inset 0 0 0 1px #128578;
+  background: #f0fbf8;
+}
+.monitor .totals .all[aria-pressed="true"] {
+  background: #143f48;
+  color: white;
+  border-color: #143f48;
+  box-shadow: none;
+}
+.monitor em {
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.monitor i {
+  background: var(--dot, #88a1ab);
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+}
+.receiving {
+  --dot: #0c9d7c;
+}
+.late,
+.delayed {
+  --dot: #ed951a;
+}
+.stale {
+  --dot: #d05739;
+}
+.never_received {
+  --dot: #84909a;
+}
+.unconfigured {
+  --dot: #7285ad;
+}
+.workspace {
+  grid-template-columns: minmax(235px, 22%) minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+.workspace aside {
+  padding: 12px;
+  position: sticky;
+  top: 8px;
+}
+.workspace input {
+  font-size: 14px;
+  border-color: #cddadd;
+}
+.stations {
+  margin-top: 12px;
+  max-height: 70vh;
+  overflow: auto;
+  display: grid;
+  gap: 6px;
+}
+.stations button {
+  display: grid;
+  gap: 4px;
+  padding: 13px;
+  text-align: left;
+  background: white;
+  color: #1b3841;
+  border: 1px solid transparent;
+  border-bottom-color: var(--line);
+}
+.stations strong {
+  font-size: 16px;
+}
+.stationView {
+  min-width: 0;
+}
+.stationHead {
+  background: #173f49;
+  color: white;
+  border: none;
+  padding: 22px 24px;
+}
+.stationHead > div,
+.stationHead em {
+  color: #c1dddf;
+}
+.stationHead h2,
+.stationHead strong {
+  color: white;
+  display: block;
+  margin: 4px 0;
+}
+.stationHead strong {
+  font-size: 17px;
+}
+.place {
+  font-weight: 600;
+}
+.stationHead button {
+  border: 1px solid #679397;
+  color: white;
+  background: transparent;
+  padding: 9px 14px;
+}
+.channels {
+  grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
+  max-height: 340px;
+  overflow: auto;
+  margin-bottom: 18px;
+}
+.channels button {
+  display: grid;
+  gap: 6px;
+  padding: 15px;
+}
+.channels strong {
+  font-size: 26px;
+  letter-spacing: -0.6px;
+}
+.channels small {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.trend {
+  padding: 22px;
+  overflow: hidden;
+}
+.trend > .monitorTitle:first-child {
+  margin-top: 0;
+}
+.switch {
+  display: flex;
+  background: #eef3f5;
+  border-radius: 8px;
+  padding: 3px;
+}
+.switch button {
+  border: 0;
+  background: transparent;
+  color: #48616b;
+  padding: 7px 12px;
+  font-size: 13px;
+}
+.switch button[aria-pressed="true"] {
+  color: white;
+  background: #17665f;
+  box-shadow: none;
+}
+.readout {
+  justify-content: flex-end;
+  margin-bottom: 22px;
+}
+.readout strong {
+  font-size: 17px;
+  color: var(--green);
+}
+.plot {
+  position: relative;
+  margin: 0 12px 0 78px;
+  height: 235px;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.plot svg,
+.rule,
+.guide {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.rule {
+  height: 1px;
+  background: #e5ecee;
+}
+.rule span {
+  position: absolute;
+  right: calc(100% + 10px);
+  transform: translateY(-50%);
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+.guide {
+  width: 1px;
+  background: #0e706144;
+}
+.guide i {
+  position: absolute;
+  background: #08776b;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 3px #a5e5d6;
+}
+.scale {
+  margin: 14px 0 20px 70px;
+}
+.stats {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.stats div {
+  flex: 1;
+}
+.stats strong {
+  display: block;
+  color: #193e49;
+  font-size: 17px;
+}
+.empty {
+  padding: 48px 0;
+  text-align: center;
+  color: var(--muted);
+}
+@media (max-width: 1050px) {
+  .totals strong {
+    width: 100%;
+  }
+  .workspace {
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 12px;
+  }
+  .totals button {
+    padding: 10px;
+  }
+}
+@media (max-width: 800px) {
+  .workspace {
+    display: block;
+  }
+  .workspace aside {
+    position: static;
+    margin-bottom: 12px;
+  }
+  .stations {
+    display: flex;
+    overflow: auto;
+  }
+  .stations button {
+    flex: 0 0 180px;
+  }
+  .totals {
+    display: flex;
+    overflow: auto;
+  }
+  .totals button {
+    flex: none;
+  }
+  .totals strong {
+    width: auto;
+  }
+  .toolbar > div:nth-child(2) {
+    margin: 0;
+  }
+  .toolbar select {
+    min-width: 0;
+  }
+  .trend,
+  .stationHead {
+    padding: 14px;
+  }
+  .channels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .channels strong {
+    font-size: 21px;
+  }
+  .toolbar {
+    flex-direction: row;
+    align-items: center;
+  }
+  .toolbar > div:first-child {
+    flex: 1;
+    overflow-wrap: anywhere;
+  }
+  .toolbar > div:nth-child(2) {
+    order: 3;
+    width: 100%;
+  }
+  .switch button {
+    padding: 7px 9px;
+  }
+  .plot {
+    height: 185px;
+  }
+  .stats strong {
+    font-size: 14px;
+  }
+}
+@media (max-width: 600px) {
+  header {
+    margin: 0 -12px 12px;
+    padding: 12px;
+  }
+  main {
+    padding-top: 0;
+  }
+  .monitor h1 {
+    font-size: 22px;
+  }
+  .channels button {
+    padding: 10px;
+  }
+  .monitorTitle {
+    margin: 12px 0;
+  }
+  .navigation {
+    gap: 8px;
+  }
+}

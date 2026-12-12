@@ -19,6 +19,7 @@ pub mod campbell_profiles;
 pub mod catalog;
 pub mod communication;
 pub mod console;
+mod monitor;
 pub mod pull;
 pub mod registry;
 pub mod scheduler;

@@ -106,11 +106,11 @@ async fn status(
         "last_received_at": last,
         "normalized_push": true,
         "mapped_push": !mappings.is_empty(),
-        "pull_implemented": false
+        "pull_implemented": true
     })))
 }
 
-fn reception_state(
+pub(crate) fn reception_state(
     interval: Option<i32>,
     last: Option<DateTime<Utc>>,
     now: DateTime<Utc>,

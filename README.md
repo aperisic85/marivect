@@ -1,6 +1,12 @@
-# Marivect — 0.5.5
+# Marivect — 0.6.0
 
 Platforma za nadzor udaljene opreme. Rust/Axum, PostgreSQL, React/TypeScript, Docker Compose. Sučelje na hrvatskom.
+
+## 0.6.0 — Nadzor uređaja
+
+Nakon prijave otvara se Nadzor. Uloga viewer ima samo pregled mjerenja u sučelju. Administrator i operater zadržavaju navigaciju. Odaberi uređaj po nazivu ili lokaciji, zatim mjerni kanal i razdoblje od 1 h do 30 dana. Graf, tablica i statistika koriste do 5.000 najnovijih zapisa u odabranom razdoblju po vremenu mjerenja. Vremena su lokalna za preglednik. Zadnje vrijednosti osvježavaju se svakih 15 s, povijest i statusi svakih 30 s.
+
+Status prijama koristi vrijeme primitka i očekivani interval iz Komunikacije. Kašnjenje počinje nakon jednog intervala, zastoj nakon tri. Ako interval nije zadan, prikazuje se zasebna oznaka. Nadogradnja s 0.5.5 ne zahtijeva promjene baze ni .env.
 
 ## Čista instalacija (bez demo podataka i Python skripti)
 
