@@ -96,7 +96,9 @@ async fn read(
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(serde_json::json!({"profile":profile,"tables":tables,"polling_implemented":false})))
+    Ok(Json(
+        serde_json::json!({"profile":profile,"tables":tables,"polling_implemented":false}),
+    ))
 }
 
 async fn save(

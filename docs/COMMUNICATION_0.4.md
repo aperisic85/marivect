@@ -33,3 +33,6 @@ Optional u64 record number, nullable data and units, finite numeric strings; aut
 
 ## 0.4.6 — Campbell configuration registry
 Migration 0008, tenant-scoped profile and up to 32 tables, atomic replace, admin/CSRF validation, exact deployment-approved endpoint, fixed clock offset, initial records and interval. Credential reference is metadata only; no secrets stored or resolved. Configuration UI only, no automatic polling or network discovery from GUI. CLI probe remains available. CI pending.
+
+## 0.5.0 — clean operational UI
+No simulator routes or worker execution. Existing migration 0007 remains intact. Bootstrap supports creating a real organization without seed. Device registration allows zero initial channels. Campbell profile and real read-only probe remain; automatic PULL is not yet implemented.

@@ -6,7 +6,17 @@ use uuid::Uuid;
 async fn main() -> anyhow::Result<()> {
     let address = marivect::auth::email(&std::env::var("BOOTSTRAP_EMAIL")?)
         .ok_or_else(|| anyhow::anyhow!("invalid email"))?;
-    let tenant: Uuid = std::env::var("BOOTSTRAP_TENANT_ID")?.parse()?;
+    let tenant_id = std::env::var("BOOTSTRAP_TENANT_ID").unwrap_or_default();
+    let organization = std::env::var("BOOTSTRAP_ORGANIZATION").unwrap_or_default();
+    anyhow::ensure!(
+        tenant_id.is_empty() != organization.is_empty(),
+        "set exactly one of BOOTSTRAP_TENANT_ID or BOOTSTRAP_ORGANIZATION"
+    );
+    let tenant = if tenant_id.is_empty() {
+        Uuid::new_v4()
+    } else {
+        tenant_id.parse::<Uuid>()?
+    };
     let role = std::env::var("BOOTSTRAP_ROLE").unwrap_or_else(|_| "tenant_admin".into());
     anyhow::ensure!(
         ["tenant_admin", "operator", "viewer"].contains(&role.as_str()),
@@ -21,13 +31,35 @@ async fn main() -> anyhow::Result<()> {
     );
     let db = marivect::pool().await?;
     let mut tx = db.begin().await?;
+    if !organization.is_empty() {
+        anyhow::ensure!(
+            !organization.trim().is_empty()
+                && organization.len() <= 120
+                && !organization.chars().any(char::is_control),
+            "invalid organization name"
+        );
+        anyhow::ensure!(role == "tenant_admin", "new organization requires admin");
+        sqlx::query("SELECT pg_advisory_xact_lock(82405719)")
+            .execute(&mut *tx)
+            .await?;
+        let existing: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM tenants WHERE name=$1)")
+            .bind(organization.trim())
+            .fetch_one(&mut *tx)
+            .await?;
+        anyhow::ensure!(!existing, "organization already exists; use its UUID");
+        sqlx::query("INSERT INTO tenants(id,name) VALUES($1,$2)")
+            .bind(tenant)
+            .bind(organization.trim())
+            .execute(&mut *tx)
+            .await?;
+    }
     let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM tenants WHERE id=$1)")
         .bind(tenant)
         .fetch_one(&mut *tx)
         .await?;
     anyhow::ensure!(
         exists,
-        "tenant does not exist: seed first or supply an existing tenant UUID"
+        "tenant does not exist; supply an existing tenant UUID"
     );
     let user = sqlx::query("SELECT id,password_hash FROM users WHERE email=$1")
         .bind(&address)

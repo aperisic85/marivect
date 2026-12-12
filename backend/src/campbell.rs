@@ -132,10 +132,9 @@ mod tests {
         .unwrap();
         assert_eq!(response.data[0].no, None);
         assert_eq!(response.numeric(&response.data[0], "x", "V").unwrap(), 12.6);
-        let empty = DataQuery::parse(
-            br#"{"head":{"fields":[{"name":"x","units":null}]},"data":null}"#,
-        )
-        .unwrap();
+        let empty =
+            DataQuery::parse(br#"{"head":{"fields":[{"name":"x","units":null}]},"data":null}"#)
+                .unwrap();
         assert!(empty.data.is_empty());
     }
 

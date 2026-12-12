@@ -8,7 +8,7 @@ x-backend: &backend
     target: runtime
   init: true
   environment: &runtime-env
-    DATABASE_URL: postgresql://marivect_app:${APP_DB_PASSWORD:?Run scripts/init-env.py}@db:5432/marivect
+    DATABASE_URL: postgresql://marivect_app:${APP_DB_PASSWORD:?Create .env using .env.example}@db:5432/marivect
     RUST_LOG: marivect=info,tower_http=info
     APP_ORIGIN: ${APP_ORIGIN:-http://localhost:${HTTP_PORT:-8097}}
     COOKIE_SECURE: "false"
@@ -20,9 +20,9 @@ services:
     image: postgres:17-bookworm
     environment:
       POSTGRES_USER: marivect_migrator
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run scripts/init-env.py}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Create .env using .env.example}
       POSTGRES_DB: marivect
-      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Run scripts/init-env.py}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Create .env using .env.example}
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./infra/postgres/01-roles.sh:/docker-entrypoint-initdb.d/01-roles.sh:ro
@@ -75,7 +75,7 @@ services:
     networks: [poll_egress]
   seed:
     <<: *backend
-    profiles: [tools]
+    profiles: [test-fixtures]
     command: [seed]
     environment:
       DATABASE_URL: postgresql://marivect_migrator:${POSTGRES_PASSWORD}@db:5432/marivect

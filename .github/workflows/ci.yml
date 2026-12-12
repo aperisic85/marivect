@@ -13,7 +13,7 @@ jobs:
       - name: Build and start
         run: docker compose up --build --wait db api worker frontend
       - name: Seed two sources
-        run: docker compose --profile tools run --rm seed
+        run: docker compose --profile test-fixtures run --rm seed
       - name: Rust checks
         run: docker compose --profile tools run --build --rm checks
       - name: Integration checks

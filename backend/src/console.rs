@@ -22,7 +22,6 @@ pub fn routes() -> Router<PgPool> {
         .merge(crate::registry::routes())
         .merge(crate::catalog::routes())
         .merge(crate::communication::routes())
-        .merge(crate::scheduler::routes())
         .merge(crate::campbell_profiles::routes())
 }
 #[derive(sqlx::FromRow, Serialize)]
@@ -93,7 +92,6 @@ impl NewDevice {
         !self.name.trim().is_empty()
             && self.name.len() <= 120
             && !self.name.chars().any(char::is_control)
-            && !self.sensors.is_empty()
             && self.sensors.len() <= 128
             && self.sensors.iter().all(|s| {
                 !s.key.is_empty()

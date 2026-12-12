@@ -28,12 +28,17 @@ async fn request(
     allowlist: &str,
 ) -> anyhow::Result<Vec<u8>> {
     anyhow::ensure!(approved(endpoint, allowlist), "endpoint not approved");
-    anyhow::ensure!(path.starts_with("/?command=DataQuery&") || path == "/?command=BrowseSymbols&uri=dl:&format=json", "unsupported command");
+    anyhow::ensure!(
+        path.starts_with("/?command=DataQuery&")
+            || path == "/?command=BrowseSymbols&uri=dl:&format=json",
+        "unsupported command"
+    );
     anyhow::ensure!(!path.chars().any(char::is_control), "invalid request path");
     let url = format!("http://{endpoint}{path}");
     // Runtime image already includes curl. No shell, no config file, no redirects.
     let mut command = Command::new("curl");
-    command.args([
+    command
+        .args([
             "-q",
             "--noproxy",
             "*",
@@ -55,13 +60,18 @@ async fn request(
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .kill_on_drop(true);
-    let config = credentials.map(|(user, password)| credential_config(user, password)).transpose()?;
+    let config = credentials
+        .map(|(user, password)| credential_config(user, password))
+        .transpose()?;
     if config.is_some() {
         command.args(["--config", "-"]).stdin(Stdio::piped());
     }
     let mut child = command.spawn()?;
     if let Some(config) = config {
-        let mut stdin = child.stdin.take().ok_or_else(|| anyhow::anyhow!("missing credential stream"))?;
+        let mut stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| anyhow::anyhow!("missing credential stream"))?;
         stdin.write_all(config.as_bytes()).await?;
         stdin.shutdown().await?;
     }
@@ -82,11 +92,17 @@ async fn request(
 // Credentials go through stdin, not command-line arguments or logs.
 fn credential_config(user: &str, password: &str) -> anyhow::Result<String> {
     anyhow::ensure!(
-        !user.is_empty() && !user.contains(':') && user.len() <= 256 && password.len() <= 1024
-            && !user.chars().any(char::is_control) && !password.chars().any(char::is_control),
+        !user.is_empty()
+            && !user.contains(':')
+            && user.len() <= 256
+            && password.len() <= 1024
+            && !user.chars().any(char::is_control)
+            && !password.chars().any(char::is_control),
         "invalid credentials"
     );
-    let value = format!("{user}:{password}").replace('\\', "\\\\").replace('"', "\\\"");
+    let value = format!("{user}:{password}")
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"");
     Ok(format!("basic\nuser = \"{value}\"\n"))
 }
 
@@ -118,9 +134,17 @@ pub async fn browse(
     allowlist: &str,
     credentials: Option<(&str, &str)>,
 ) -> anyhow::Result<Vec<String>> {
-    let body = request(endpoint, "/?command=BrowseSymbols&uri=dl:&format=json", credentials, allowlist).await?;
+    let body = request(
+        endpoint,
+        "/?command=BrowseSymbols&uri=dl:&format=json",
+        credentials,
+        allowlist,
+    )
+    .await?;
     let symbols: Symbols = serde_json::from_slice(&body)?;
-    let mut tables: Vec<String> = symbols.symbols.into_iter()
+    let mut tables: Vec<String> = symbols
+        .symbols
+        .into_iter()
         .filter(|s| s.kind == Some(6) && campbell::query(&s.name, None).is_ok())
         .map(|s| s.name)
         .collect();

@@ -13,7 +13,10 @@ async fn main() -> anyhow::Result<()> {
     let allowlist = std::env::var("CAMPBELL_ALLOWED_ENDPOINTS").unwrap_or_default();
     let username = std::env::var("CAMPBELL_USERNAME").unwrap_or_default();
     let password = std::env::var("CAMPBELL_PASSWORD").unwrap_or_default();
-    anyhow::ensure!(!username.is_empty() || password.is_empty(), "username required");
+    anyhow::ensure!(
+        !username.is_empty() || password.is_empty(),
+        "username required"
+    );
     let credentials = (!username.is_empty()).then_some((username.as_str(), password.as_str()));
     if args[1] == "--browse" {
         anyhow::ensure!(next.is_none(), "browse takes no cursor");
@@ -22,7 +25,8 @@ async fn main() -> anyhow::Result<()> {
         }
         return Ok(());
     }
-    let data = marivect::campbell_http::fetch(endpoint, &args[1], next, &allowlist, credentials).await?;
+    let data =
+        marivect::campbell_http::fetch(endpoint, &args[1], next, &allowlist, credentials).await?;
     println!("Records: {}; more: {}", data.data.len(), data.more);
     for field in &data.head.fields {
         println!("Field: {:?}; unit: {:?}", field.name, field.units);
