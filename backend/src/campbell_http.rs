@@ -22,7 +22,7 @@ pub fn parse_endpoint(value: &str) -> Option<(&str, u16)> {
     }
     if host.len() > 253
         || !host.contains('.')
-        || !host.bytes().any(|b| b.is_ascii_alphabetic())
+        || !host.rsplit('.').next().is_some_and(|label| label.bytes().all(|b| b.is_ascii_alphabetic()))
         || !host.split('.').all(|label| {
             !label.is_empty()
                 && label.len() <= 63
@@ -41,9 +41,21 @@ fn permitted_ip(ip: Ipv4Addr) -> bool {
     a != 0 && a != 127 && a < 224 && !(a == 169 && b == 254)
 }
 
-/// Diagnostic runs only in an explicitly invoked operator CLI container.
+/// Browser-triggered diagnostics must not access private or special-purpose networks.
+fn public_ip(ip: Ipv4Addr) -> bool {
+    let [a, b, c, _] = ip.octets();
+    permitted_ip(ip)
+        && !ip.is_private()
+        && !(a == 100 && (64..=127).contains(&b))
+        && !(a == 192 && b == 0 && (c == 0 || c == 2))
+        && !(a == 198 && (b == 18 || b == 19 || (b == 51 && c == 100)))
+        && !(a == 203 && b == 0 && c == 113)
+        && !(a == 192 && b == 88 && c == 99)
+}
+
+/// Resolve once, reject disallowed answers and pin the selected IPv4 address.
 /// Resolve once and pin curl to the checked IPv4 address. API has no egress.
-async fn resolve(host: &str, port: u16) -> anyhow::Result<Ipv4Addr> {
+async fn resolve(host: &str, port: u16, public_only: bool) -> anyhow::Result<Ipv4Addr> {
     let addresses = tokio::time::timeout(
         std::time::Duration::from_secs(5),
         tokio::net::lookup_host((host, port)),
@@ -52,7 +64,7 @@ async fn resolve(host: &str, port: u16) -> anyhow::Result<Ipv4Addr> {
     let mut chosen = None;
     for address in addresses {
         if let std::net::IpAddr::V4(ip) = address.ip() {
-            anyhow::ensure!(permitted_ip(ip), "blocked destination address");
+            anyhow::ensure!(permitted_ip(ip) && (!public_only || public_ip(ip)), "blocked destination address");
             chosen.get_or_insert(ip);
         }
     }
@@ -63,10 +75,11 @@ async fn request(
     endpoint: &str,
     path: &str,
     credentials: Option<(&str, &str)>,
+    public_only: bool,
 ) -> anyhow::Result<Vec<u8>> {
     let (host, port) = parse_endpoint(endpoint)
         .ok_or_else(|| anyhow::anyhow!("invalid endpoint"))?;
-    let ip = resolve(host, port).await?;
+    let ip = resolve(host, port, public_only).await?;
     let pinned = format!("{host}:{port}:{ip}");
     anyhow::ensure!(
         path.starts_with("/?command=DataQuery&")
@@ -155,7 +168,7 @@ pub async fn fetch(
     credentials: Option<(&str, &str)>,
 ) -> anyhow::Result<DataQuery> {
     let path = campbell::query(table, next)?;
-    DataQuery::parse(&request(endpoint, &path, credentials).await?)
+    DataQuery::parse(&request(endpoint, &path, credentials, false).await?)
 }
 
 #[derive(serde::Deserialize)]
@@ -178,9 +191,14 @@ pub async fn browse(
         endpoint,
         "/?command=BrowseSymbols&uri=dl:&format=json",
         credentials,
+        false,
     )
     .await?;
-    let symbols: Symbols = serde_json::from_slice(&body)?;
+    parse_symbols(&body)
+}
+
+fn parse_symbols(body: &[u8]) -> anyhow::Result<Vec<String>> {
+    let symbols: Symbols = serde_json::from_slice(body)?;
     let mut tables: Vec<String> = symbols
         .symbols
         .into_iter()
@@ -192,9 +210,45 @@ pub async fn browse(
     Ok(tables)
 }
 
+/// Public-only discovery used by the isolated HTTP service. Never returns raw records.
+pub async fn discover(
+    endpoint: &str,
+    table: Option<&str>,
+    credentials: Option<(&str, &str)>,
+) -> anyhow::Result<serde_json::Value> {
+    if let Some(table) = table {
+        let path = campbell::query(table, None)?;
+        let body = request(endpoint, &path, credentials, true).await?;
+        let data = DataQuery::parse(&body)?;
+        anyhow::ensure!(data.head.fields.len() <= 512, "too many fields");
+        let fields: Vec<_> = data.head.fields.iter().map(|f| {
+            serde_json::json!({"name":f.name,"units":f.units})
+        }).collect();
+        Ok(serde_json::json!({"table":table,"fields":fields,"records":data.data.len()}))
+    } else {
+        let body = request(
+            endpoint,
+            "/?command=BrowseSymbols&uri=dl:&format=json",
+            credentials,
+            true,
+        ).await?;
+        let tables = parse_symbols(&body)?;
+        anyhow::ensure!(tables.len() <= 512, "too many tables");
+        Ok(serde_json::json!({"tables":tables}))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn public_discovery_blocks_internal_addresses() {
+        for ip in ["10.0.0.1", "172.16.0.1", "192.168.1.1", "100.100.100.200", "169.254.169.254", "127.0.0.1"] {
+            assert!(!public_ip(ip.parse().unwrap()));
+        }
+        assert!(public_ip("8.8.8.8".parse().unwrap()));
+    }
 
     #[test]
     fn validates_host_and_port() {
@@ -212,6 +266,7 @@ mod tests {
             "user@sample.ddns.net:80",
             "sample.ddns.net:80/path",
             "db:5432",
+            "0x7f.0.0.1:80",
         ] {
             assert!(parse_endpoint(value).is_none());
         }

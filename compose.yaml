@@ -41,6 +41,7 @@ services:
       db: {condition: service_healthy}
   api:
     <<: *backend
+    networks: [internal, discovery_rpc]
     depends_on:
       migrate: {condition: service_completed_successfully}
     healthcheck:
@@ -61,6 +62,12 @@ services:
     depends_on:
       api: {condition: service_healthy}
     networks: [internal, web]
+    restart: unless-stopped
+  campbell-discovery:
+    <<: *backend
+    command: [campbell-discovery]
+    environment: {}
+    networks: [discovery_rpc, discovery_egress]
     restart: unless-stopped
   campbell-probe:
     <<: *backend
@@ -110,3 +117,6 @@ networks:
     internal: true
   web:
   poll_egress:
+  discovery_rpc:
+    internal: true
+  discovery_egress:

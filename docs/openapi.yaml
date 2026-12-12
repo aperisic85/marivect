@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Marivect development API
-  version: 0.5.2
+  version: 0.5.3
 servers:
 - url: /
 paths:
@@ -385,6 +385,31 @@ paths:
       responses:
         '204': {description: Removed}
         '403': {description: Access denied}
+  /api/v1/tenants/{tenant}/devices/{device}/campbell/discover:
+    parameters:
+    - {name: tenant, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: device, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      security: [{userSession: []}]
+      description: Administrator with Origin and CSRF. Transient credentials, public IPv4 only. Null table browses tables; otherwise reads field metadata.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint, username, password]
+              properties:
+                endpoint: {type: string, maxLength: 259}
+                username: {type: string, maxLength: 256}
+                password: {type: string, maxLength: 1024, writeOnly: true}
+                table: {type: string, nullable: true}
+      responses:
+        '200': {description: Tables or field metadata}
+        '403': {description: Access denied}
+        '404': {description: Device not found}
+        '422': {description: Invalid request}
+        '502': {description: Discovery failed}
 components:
   securitySchemes:
     sourceToken:

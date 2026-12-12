@@ -1,5 +1,8 @@
 //! Tenant-scoped Campbell configuration; no network requests from the API.
 use crate::{auth, campbell, campbell_http, communication, registry, tenant_tx, ApiError};
+use crate::campbell_discovery::DiscoveryRequest;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use std::process::Stdio;
 use axum::{
     extract::{Path, State},
     http::{HeaderMap, StatusCode},
@@ -15,6 +18,9 @@ pub fn routes() -> Router<PgPool> {
     Router::new().route(
         "/api/v1/tenants/{tenant}/devices/{device}/campbell",
         get(read).put(save).delete(remove),
+    ).route(
+        "/api/v1/tenants/{tenant}/devices/{device}/campbell/discover",
+        axum::routing::post(discover),
     )
 }
 
@@ -170,6 +176,57 @@ async fn remove(
         .await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+// The only outbound API request goes to a fixed internal service. No target URL is
+// interpolated into the command, and device credentials are sent via stdin.
+async fn relay(input: DiscoveryRequest) -> anyhow::Result<serde_json::Value> {
+    let body = serde_json::to_vec(&input)?;
+    let mut child = tokio::process::Command::new("curl")
+        .args([
+            "-q", "--noproxy", "*", "--silent", "--fail", "--max-time", "23",
+            "--connect-timeout", "3", "--header", "Content-Type: application/json",
+            "--data-binary", "@-", "http://campbell-discovery:8081/discover",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .spawn()?;
+    let mut stdin = child.stdin.take().ok_or_else(|| anyhow::anyhow!("stdin"))?;
+    stdin.write_all(&body).await?;
+    stdin.shutdown().await?;
+    drop(stdin);
+    let stdout = child.stdout.take().ok_or_else(|| anyhow::anyhow!("stdout"))?;
+    let mut result = Vec::new();
+    stdout.take(524289).read_to_end(&mut result).await?;
+    anyhow::ensure!(result.len() <= 524288, "response too large");
+    anyhow::ensure!(child.wait().await?.success(), "discovery failed");
+    Ok(serde_json::from_slice(&result)?)
+}
+
+static DISCOVERY_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+
+async fn discover(
+    State(db): State<PgPool>,
+    headers: HeaderMap,
+    Path((tenant, device)): Path<(Uuid, Uuid)>,
+    Json(input): Json<DiscoveryRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    registry::admin(&db, &headers, tenant).await?;
+    if !input.valid() {
+        return Err(ApiError(StatusCode::UNPROCESSABLE_ENTITY, "invalid_discovery"));
+    }
+    let mut tx = tenant_tx(&db, tenant).await?;
+    let exists: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM devices WHERE tenant_id=$1 AND id=$2)")
+            .bind(tenant).bind(device).fetch_one(&mut *tx).await?;
+    tx.commit().await?;
+    if !exists {
+        return Err(ApiError(StatusCode::NOT_FOUND, "device_not_found"));
+    }
+    let _permit = DISCOVERY_SLOTS.try_acquire().map_err(|_| ApiError(StatusCode::TOO_MANY_REQUESTS, "discovery_busy"))?;
+    relay(input).await.map(Json).map_err(|_| ApiError(StatusCode::BAD_GATEWAY, "campbell_unreachable"))
 }
 
 #[cfg(test)]

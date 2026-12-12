@@ -1,4 +1,4 @@
-# Marivect — 0.5.2
+# Marivect — 0.5.3
 
 Platforma za nadzor udaljene opreme. Rust/Axum, PostgreSQL, React/TypeScript, Docker Compose. Sučelje na hrvatskom.
 
@@ -47,7 +47,7 @@ docker compose --profile tools run --rm campbell-probe 192.168.10.20:80 --browse
 docker compose --profile tools run --rm campbell-probe 192.168.10.20:80 Measurements_10min
 ```
 
-Upiši stvarni endpoint i naziv tablice. Opcionalni CAMPBELL_USERNAME i CAMPBELL_PASSWORD u .env služe samo dijagnostici. Basic HTTP nije šifriran; koristi izoliranu mrežu/VPN i read-only račun. Probe ne sprema mjerenja. API ne izvodi mrežne zahtjeve. Credential_ref u profilu je zasad rezervirana referenca, ne lozinka.
+Upiši stvarni endpoint i naziv tablice. Opcionalni CAMPBELL_USERNAME i CAMPBELL_PASSWORD u .env služe samo dijagnostici. Basic HTTP nije šifriran; koristi izoliranu mrežu/VPN i read-only račun. Probe ne sprema mjerenja. API prosljeđuje GUI dijagnostiku izoliranom Campbell servisu; ne kontaktira uređaje izravno. Credential_ref u profilu je zasad rezervirana referenca, ne lozinka.
 
 ## Nadogradnja postojeće instalacije
 
@@ -76,7 +76,7 @@ docker compose logs -f api worker
 docker compose --profile tools run --build --rm checks
 ```
 
-CI koristi odvojene testne podatke, ne stvarne uređaje. Dovršeni build i integracijske provjere za 0.5.2 još nisu potvrđeni. Detalji starijih implementacija: docs/REGISTRY_0.3.md, docs/COMMUNICATION_0.4.md, docs/STATUS.md i docs/openapi.yaml.
+CI koristi odvojene testne podatke, ne stvarne uređaje. Dovršeni build i integracijske provjere za 0.5.3 još nisu potvrđeni. Detalji starijih implementacija: docs/REGISTRY_0.3.md, docs/COMMUNICATION_0.4.md, docs/STATUS.md i docs/openapi.yaml.
 
 ## 0.5.1 — prijava
 
@@ -85,3 +85,7 @@ Frontend nakon login zahtjeva izravno provjerava /api/v1/auth/me i učitava potv
 ## 0.5.2 — DNS/DDNS odredišta
 
 U Campbell profilu unesi npr. `sample.ddns.net:8010` ili `192.168.10.20:80`. Nema CAMPBELL_ALLOWED_ENDPOINTS niti restarta nakon izmjene profila. Samo tenant administrator može spremati profil; API ne izvodi mrežne zahtjeve. CLI dijagnostika prihvaća DNS i IP, razrješava IPv4 pri svakom zahtjevu, blokira loopback/link-local i pinna razriješeni IP; koristi se samo iz operatorskog kontejnera bez DB mreže. Za budući automatski multitenant worker potrebna je dodatna izolacija izlazne mreže po tenantu; ne izlaži ovaj probe kao proizvoljni mrežni API. Lozinke u GUI i automatski PULL nisu implementirani. HTTP Basic koristi samo na pouzdanoj mreži/VPN-u.
+
+## 0.5.3 — otkrivanje tablica u GUI
+
+U Uređaji → Komunikacija → Uredi profil unesi DNS/IP i port, opcionalno korisničko ime i lozinku za zahtjev, klikni Testiraj vezu i učitaj tablice, označi tablice i klikni Učitaj parametre za pojedinu tablicu. Spremi profil. Podaci za autentikaciju nisu spremljeni niti se vraćaju u odgovoru. Parametri su pregled, ne stvaraju automatski kanale. Automatski PULL nije aktivan. Nova usluga campbell-discovery nema DB mrežu ni host port. GUI dohvat zasad dopušta samo javne IPv4 adrese (uključujući DDNS), blokira privatne i posebne adrese, pinna DNS i nema preusmjeravanja. Privatne dataloggere provjerava lokalni operatorski probe; za GUI privatni pristup potrebna je dodatna mrežna izolacija. Nema nove migracije. HTTP Basic je nešifriran; ne koristiti preko nepouzdane mreže. Za nadogradnju docker compose up -d --build.
