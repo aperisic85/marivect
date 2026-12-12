@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Marivect development API
-  version: 0.5.1
+  version: 0.5.2
 servers:
 - url: /
 paths:
@@ -361,7 +361,7 @@ paths:
               type: object
               required: [endpoint, clock_offset_minutes, tables]
               properties:
-                endpoint: {type: string}
+                endpoint: {type: string, maxLength: 259, example: 'sample.ddns.net:8010'}
                 clock_offset_minutes: {type: integer, minimum: -840, maximum: 840}
                 credential_ref: {type: string, nullable: true}
                 tables:

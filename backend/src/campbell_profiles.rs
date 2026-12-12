@@ -8,7 +8,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
-use std::{collections::HashSet, net::SocketAddrV4};
+use std::collections::HashSet;
 use uuid::Uuid;
 
 pub fn routes() -> Router<PgPool> {
@@ -44,11 +44,9 @@ struct Input {
 }
 
 impl Input {
-    fn valid(&self, allowlist: &str) -> bool {
+    fn valid(&self) -> bool {
         let mut names = HashSet::new();
-        self.endpoint
-            .parse::<SocketAddrV4>()
-            .is_ok_and(|e| campbell_http::approved(e, allowlist))
+        campbell_http::parse_endpoint(&self.endpoint).is_some()
             && (-840..=840).contains(&self.clock_offset_minutes)
             && self.credential_ref.as_ref().is_none_or(|s| {
                 !s.is_empty()
@@ -108,8 +106,7 @@ async fn save(
     Json(input): Json<Input>,
 ) -> Result<StatusCode, ApiError> {
     registry::admin(&db, &headers, tenant).await?;
-    let allowlist = std::env::var("CAMPBELL_ALLOWED_ENDPOINTS").unwrap_or_default();
-    if !input.valid(&allowlist) {
+    if !input.valid() {
         return Err(ApiError(
             StatusCode::UNPROCESSABLE_ENTITY,
             "invalid_campbell_profile",
@@ -179,15 +176,16 @@ async fn remove(
 mod tests {
     use super::*;
     #[test]
-    fn rejects_unapproved_endpoint_and_duplicate_tables() {
+    fn validates_ddns_and_rejects_duplicate_tables() {
         let mut input = Input {
             endpoint: "192.168.10.20:80".into(),
             clock_offset_minutes: 60,
             credential_ref: Some("LOGGER_A".into()),
             tables: vec![],
         };
-        assert!(!input.valid(""));
-        assert!(input.valid("192.168.10.20:80"));
+        assert!(input.valid());
+        input.endpoint = "sample.ddns.net:8010".into();
+        assert!(input.valid());
         for _ in 0..2 {
             input.tables.push(Table {
                 table_name: "Measurements_10min".into(),
@@ -196,6 +194,6 @@ mod tests {
                 selected: true,
             });
         }
-        assert!(!input.valid("192.168.10.20:80"));
+        assert!(!input.valid());
     }
 }

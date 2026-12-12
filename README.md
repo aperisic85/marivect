@@ -1,4 +1,4 @@
-# Marivect — 0.5.1
+# Marivect — 0.5.2
 
 Platforma za nadzor udaljene opreme. Rust/Axum, PostgreSQL, React/TypeScript, Docker Compose. Sučelje na hrvatskom.
 
@@ -14,11 +14,10 @@ test ! -e .env && (
   printf 'APP_DB_PASSWORD=%s\n' "$(openssl rand -hex 32)"
   printf 'HTTP_PORT=8097\n'
   printf 'APP_ORIGIN=http://localhost:8097\n'
-  printf 'CAMPBELL_ALLOWED_ENDPOINTS=\n'
 ) > .env
 ```
 
-U .env postavi APP_ORIGIN na stvarnu adresu servera, npr. http://192.168.50.19:8097, i CAMPBELL_ALLOWED_ENDPOINTS na dopuštene privatne IPv4:port adrese dataloggera. Ne mijenjaj postojeće DB lozinke. Primjer IP adrese je ilustrativan.
+U .env postavi APP_ORIGIN na stvarnu adresu servera, npr. http://192.168.50.19:8097, ; adrese dataloggera unose se u GUI bez allowliste u .env. Ne mijenjaj postojeće DB lozinke. Primjer IP adrese je ilustrativan.
 
 ```sh
 docker compose up -d --build
@@ -57,7 +56,7 @@ git pull origin master
 docker compose up -d --build
 ```
 
-Sačuvaj postojeću .env i backup baze. Nema novih migracija u 0.5.0. Postojeće demo organizacije i mjerenja se **ne brišu automatski**. Kreiraj novu stvarnu organizaciju bootstrap naredbom i koristi njezin račun. Za potpuno zasebnu praznu bazu koristi novi Compose project i slobodan port, ne briši postojeći volume. Ne pokreći down -v na bazi koju želiš sačuvati.
+Sačuvaj postojeću .env i backup baze. Migracija 0009 proširuje polje endpoint do 259 znakova. Postojeće demo organizacije i mjerenja se **ne brišu automatski**. Kreiraj novu stvarnu organizaciju bootstrap naredbom i koristi njezin račun. Za potpuno zasebnu praznu bazu koristi novi Compose project i slobodan port, ne briši postojeći volume. Ne pokreći down -v na bazi koju želiš sačuvati.
 
 ## Funkcionalnosti
 
@@ -77,8 +76,12 @@ docker compose logs -f api worker
 docker compose --profile tools run --build --rm checks
 ```
 
-CI koristi odvojene testne podatke, ne stvarne uređaje. Dovršeni build i integracijske provjere za 0.5.1 još nisu potvrđeni. Detalji starijih implementacija: docs/REGISTRY_0.3.md, docs/COMMUNICATION_0.4.md, docs/STATUS.md i docs/openapi.yaml.
+CI koristi odvojene testne podatke, ne stvarne uređaje. Dovršeni build i integracijske provjere za 0.5.2 još nisu potvrđeni. Detalji starijih implementacija: docs/REGISTRY_0.3.md, docs/COMMUNICATION_0.4.md, docs/STATUS.md i docs/openapi.yaml.
 
 ## 0.5.1 — prijava
 
 Frontend nakon login zahtjeva izravno provjerava /api/v1/auth/me i učitava potvrđenu sesiju. Neispravan e-mail, prazna lozinka, greška zahtjeva ili nedostupna sesija prikazuju poruku na obrascu. Nema promjena baze, autentikacijskih pravila ili portova. Ako se prijava ne izvrši, provjeri APP_ORIGIN, dopuštenje kolačića i logove api/frontend.
+
+## 0.5.2 — DNS/DDNS odredišta
+
+U Campbell profilu unesi npr. `sample.ddns.net:8010` ili `192.168.10.20:80`. Nema CAMPBELL_ALLOWED_ENDPOINTS niti restarta nakon izmjene profila. Samo tenant administrator može spremati profil; API ne izvodi mrežne zahtjeve. CLI dijagnostika prihvaća DNS i IP, razrješava IPv4 pri svakom zahtjevu, blokira loopback/link-local i pinna razriješeni IP; koristi se samo iz operatorskog kontejnera bez DB mreže. Za budući automatski multitenant worker potrebna je dodatna izolacija izlazne mreže po tenantu; ne izlaži ovaj probe kao proizvoljni mrežni API. Lozinke u GUI i automatski PULL nisu implementirani. HTTP Basic koristi samo na pouzdanoj mreži/VPN-u.

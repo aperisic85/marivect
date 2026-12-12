@@ -1,40 +1,80 @@
-//! Bounded, read-only DataQuery transport for explicitly approved IPv4 endpoints.
+//! Bounded, read-only DataQuery transport for operator diagnostics.
 use crate::campbell::{self, DataQuery};
-use std::net::{Ipv4Addr, SocketAddrV4};
+use std::net::Ipv4Addr;
 use std::process::Stdio;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 
 const MAX_BODY: usize = 2 * 1024 * 1024;
 
-/// Exact IP:port allowlist controlled by the deployment administrator.
-/// Tenant-supplied URLs, DNS, redirects and proxy environment are not accepted.
-pub fn approved(endpoint: SocketAddrV4, allowlist: &str) -> bool {
-    let ip = endpoint.ip();
-    ip.is_private()
-        && !ip.is_loopback()
-        && !ip.is_unspecified()
-        && endpoint.port() != 0
-        && allowlist
-            .split(',')
-            .filter_map(|s| s.trim().parse::<SocketAddrV4>().ok())
-            .any(|candidate| candidate == endpoint)
+/// Validate host:port only; no URL paths, userinfo, or arbitrary schemes.
+pub fn parse_endpoint(value: &str) -> Option<(&str, u16)> {
+    if value.len() > 259 {
+        return None;
+    }
+    let (host, port) = value.rsplit_once(':')?;
+    if port.is_empty() || !port.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let port = port.parse::<u16>().ok().filter(|p| *p != 0)?;
+    if let Ok(ip) = host.parse::<Ipv4Addr>() {
+        return permitted_ip(ip).then_some((host, port));
+    }
+    if host.len() > 253
+        || !host.contains('.')
+        || !host.bytes().any(|b| b.is_ascii_alphabetic())
+        || !host.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
+    {
+        return None;
+    }
+    Some((host, port))
+}
+
+fn permitted_ip(ip: Ipv4Addr) -> bool {
+    let [a, b, _, _] = ip.octets();
+    a != 0 && a != 127 && a < 224 && !(a == 169 && b == 254)
+}
+
+/// Diagnostic runs only in an explicitly invoked operator CLI container.
+/// Resolve once and pin curl to the checked IPv4 address. API has no egress.
+async fn resolve(host: &str, port: u16) -> anyhow::Result<Ipv4Addr> {
+    let addresses = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        tokio::net::lookup_host((host, port)),
+    )
+    .await??;
+    let mut chosen = None;
+    for address in addresses {
+        if let std::net::IpAddr::V4(ip) = address.ip() {
+            anyhow::ensure!(permitted_ip(ip), "blocked destination address");
+            chosen.get_or_insert(ip);
+        }
+    }
+    chosen.ok_or_else(|| anyhow::anyhow!("no usable IPv4 address"))
 }
 
 async fn request(
-    endpoint: SocketAddrV4,
+    endpoint: &str,
     path: &str,
     credentials: Option<(&str, &str)>,
-    allowlist: &str,
 ) -> anyhow::Result<Vec<u8>> {
-    anyhow::ensure!(approved(endpoint, allowlist), "endpoint not approved");
+    let (host, port) = parse_endpoint(endpoint)
+        .ok_or_else(|| anyhow::anyhow!("invalid endpoint"))?;
+    let ip = resolve(host, port).await?;
+    let pinned = format!("{host}:{port}:{ip}");
     anyhow::ensure!(
         path.starts_with("/?command=DataQuery&")
             || path == "/?command=BrowseSymbols&uri=dl:&format=json",
         "unsupported command"
     );
     anyhow::ensure!(!path.chars().any(char::is_control), "invalid request path");
-    let url = format!("http://{endpoint}{path}");
+    let url = format!("http://{host}:{port}{path}");
     // Runtime image already includes curl. No shell, no config file, no redirects.
     let mut command = Command::new("curl");
     command
@@ -54,6 +94,8 @@ async fn request(
             "--silent",
             "--header",
             "Accept: application/json",
+            "--resolve",
+            &pinned,
             "--url",
             &url,
         ])
@@ -107,14 +149,13 @@ fn credential_config(user: &str, password: &str) -> anyhow::Result<String> {
 }
 
 pub async fn fetch(
-    endpoint: SocketAddrV4,
+    endpoint: &str,
     table: &str,
     next: Option<u64>,
-    allowlist: &str,
     credentials: Option<(&str, &str)>,
 ) -> anyhow::Result<DataQuery> {
     let path = campbell::query(table, next)?;
-    DataQuery::parse(&request(endpoint, &path, credentials, allowlist).await?)
+    DataQuery::parse(&request(endpoint, &path, credentials).await?)
 }
 
 #[derive(serde::Deserialize)]
@@ -130,15 +171,13 @@ struct Symbol {
 }
 
 pub async fn browse(
-    endpoint: SocketAddrV4,
-    allowlist: &str,
+    endpoint: &str,
     credentials: Option<(&str, &str)>,
 ) -> anyhow::Result<Vec<String>> {
     let body = request(
         endpoint,
         "/?command=BrowseSymbols&uri=dl:&format=json",
         credentials,
-        allowlist,
     )
     .await?;
     let symbols: Symbols = serde_json::from_slice(&body)?;
@@ -153,21 +192,28 @@ pub async fn browse(
     Ok(tables)
 }
 
-pub fn endpoint(ip: Ipv4Addr, port: u16) -> SocketAddrV4 {
-    SocketAddrV4::new(ip, port)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn exact_private_allowlist() {
-        let list = "192.168.10.20:80, 10.1.2.3:8080,127.0.0.1:80";
-        assert!(approved("192.168.10.20:80".parse().unwrap(), list));
-        assert!(!approved("192.168.10.20:81".parse().unwrap(), list));
-        assert!(!approved("127.0.0.1:80".parse().unwrap(), list));
-        assert!(!approved("169.254.169.254:80".parse().unwrap(), list));
-        assert!(!approved("10.1.2.4:8080".parse().unwrap(), list));
+    fn validates_host_and_port() {
+        assert_eq!(
+            parse_endpoint("sample.ddns.net:8010"),
+            Some(("sample.ddns.net", 8010))
+        );
+        assert!(parse_endpoint("192.168.10.20:80").is_some());
+        for value in [
+            "127.0.0.1:80",
+            "169.254.169.254:80",
+            "http://sample.ddns.net:8010",
+            "sample.ddns.net:0",
+            "sample.ddns.net:65536",
+            "user@sample.ddns.net:80",
+            "sample.ddns.net:80/path",
+            "db:5432",
+        ] {
+            assert!(parse_endpoint(value).is_none());
+        }
     }
 }

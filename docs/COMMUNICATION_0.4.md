@@ -36,3 +36,6 @@ Migration 0008, tenant-scoped profile and up to 32 tables, atomic replace, admin
 
 ## 0.5.0 — clean operational UI
 No simulator routes or worker execution. Existing migration 0007 remains intact. Bootstrap supports creating a real organization without seed. Device registration allows zero initial channels. Campbell profile and real read-only probe remain; automatic PULL is not yet implemented.
+
+## 0.5.2 — DNS/DDNS endpoints
+Migration 0009 expands endpoint to 259 characters. Tenant administrator stores host:port without deployment allowlist. API remains network-isolated; operator CLI resolves and pins IPv4, blocks loopback/link-local and redirects. GUI credentials and automated polling remain pending.
