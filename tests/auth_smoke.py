@@ -45,9 +45,22 @@ class AuthSmoke(unittest.TestCase):
         status,data,_=b.call(path)
         self.assertEqual(status,200)
         self.assertIsNone(data['profile'])
-        config={'endpoint':'127.0.0.1:80','clock_offset_minutes':0,'credential_ref':None,'tables':[]}
+        config={'endpoint':'127.0.0.1:80','clock_offset_minutes':0,'auth':{'mode':'off'},'timeout_seconds':30,'pull_enabled':False,'tables':[]}
         self.assertEqual(b.call(path,config,method='PUT')[0],403)
         self.assertEqual(b.call(path,config,csrf,method='PUT')[0],422)
+        config.update(endpoint='sample.example:8010',auth={'mode':'replace','username':'anonymous','password':'test-only'})
+        self.assertEqual(b.call(path,config,csrf,method='PUT')[0],204)
+        result=b.call(path)[1]
+        self.assertTrue(result['profile']['has_credentials'])
+        self.assertNotIn('test-only',str(result))
+        self.assertNotIn('anonymous',str(result))
+        config['auth']={'mode':'saved'}
+        self.assertEqual(b.call(path,config,csrf,method='PUT')[0],204)
+        config['endpoint']='other.example:80'
+        self.assertEqual(b.call(path,config,csrf,method='PUT')[0],409)
+        config['auth']={'mode':'off'}
+        self.assertEqual(b.call(path,config,csrf,method='PUT')[0],204)
+        self.assertFalse(b.call(path)[1]['profile']['has_credentials'])
         v,_=self.login(self.viewer)
         self.assertEqual(v.call(path)[0],403)
         self.assertEqual(b.call(path,csrf=csrf,method='DELETE')[0],204)

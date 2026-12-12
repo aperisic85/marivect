@@ -22,13 +22,18 @@ pub fn parse_endpoint(value: &str) -> Option<(&str, u16)> {
     }
     if host.len() > 253
         || !host.contains('.')
-        || !host.rsplit('.').next().is_some_and(|label| label.bytes().all(|b| b.is_ascii_alphabetic()))
+        || !host
+            .rsplit('.')
+            .next()
+            .is_some_and(|label| label.bytes().all(|b| b.is_ascii_alphabetic()))
         || !host.split('.').all(|label| {
             !label.is_empty()
                 && label.len() <= 63
                 && !label.starts_with('-')
                 && !label.ends_with('-')
-                && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
         })
     {
         return None;
@@ -64,7 +69,10 @@ async fn resolve(host: &str, port: u16, public_only: bool) -> anyhow::Result<Ipv
     let mut chosen = None;
     for address in addresses {
         if let std::net::IpAddr::V4(ip) = address.ip() {
-            anyhow::ensure!(permitted_ip(ip) && (!public_only || public_ip(ip)), "blocked destination address");
+            anyhow::ensure!(
+                permitted_ip(ip) && (!public_only || public_ip(ip)),
+                "blocked destination address"
+            );
             chosen.get_or_insert(ip);
         }
     }
@@ -77,8 +85,8 @@ async fn request(
     credentials: Option<(&str, &str)>,
     public_only: bool,
 ) -> anyhow::Result<Vec<u8>> {
-    let (host, port) = parse_endpoint(endpoint)
-        .ok_or_else(|| anyhow::anyhow!("invalid endpoint"))?;
+    let (host, port) =
+        parse_endpoint(endpoint).ok_or_else(|| anyhow::anyhow!("invalid endpoint"))?;
     let ip = resolve(host, port, public_only).await?;
     let pinned = format!("{host}:{port}:{ip}");
     anyhow::ensure!(
@@ -100,7 +108,7 @@ async fn request(
             "--connect-timeout",
             "4",
             "--max-time",
-            "12",
+            "30",
             "--max-filesize",
             "2097152",
             "--fail",
@@ -212,18 +220,34 @@ fn parse_symbols(body: &[u8]) -> anyhow::Result<Vec<String>> {
 
 /// Public-only discovery used by the isolated HTTP service. Never returns raw records.
 pub async fn discover(
+    pull: Option<(Option<u64>, i32)>,
     endpoint: &str,
     table: Option<&str>,
     credentials: Option<(&str, &str)>,
 ) -> anyhow::Result<serde_json::Value> {
     if let Some(table) = table {
-        let path = campbell::query(table, None)?;
+        let path = if let Some((next, n)) = pull {
+            let path = campbell::query(table, next)?;
+            if next.is_none() {
+                path.replace("&p1=1&", &format!("&p1={n}&"))
+            } else {
+                path
+            }
+        } else {
+            campbell::query(table, None)?
+        };
         let body = request(endpoint, &path, credentials, true).await?;
         let data = DataQuery::parse(&body)?;
         anyhow::ensure!(data.head.fields.len() <= 512, "too many fields");
-        let fields: Vec<_> = data.head.fields.iter().map(|f| {
-            serde_json::json!({"name":f.name,"units":f.units})
-        }).collect();
+        if pull.is_some() {
+            return Ok(serde_json::from_slice(&body)?);
+        }
+        let fields: Vec<_> = data
+            .head
+            .fields
+            .iter()
+            .map(|f| serde_json::json!({"name":f.name,"units":f.units}))
+            .collect();
         Ok(serde_json::json!({"table":table,"fields":fields,"records":data.data.len()}))
     } else {
         let body = request(
@@ -231,7 +255,8 @@ pub async fn discover(
             "/?command=BrowseSymbols&uri=dl:&format=json",
             credentials,
             true,
-        ).await?;
+        )
+        .await?;
         let tables = parse_symbols(&body)?;
         anyhow::ensure!(tables.len() <= 512, "too many tables");
         Ok(serde_json::json!({"tables":tables}))
@@ -244,7 +269,14 @@ mod tests {
 
     #[test]
     fn public_discovery_blocks_internal_addresses() {
-        for ip in ["10.0.0.1", "172.16.0.1", "192.168.1.1", "100.100.100.200", "169.254.169.254", "127.0.0.1"] {
+        for ip in [
+            "10.0.0.1",
+            "172.16.0.1",
+            "192.168.1.1",
+            "100.100.100.200",
+            "169.254.169.254",
+            "127.0.0.1",
+        ] {
             assert!(!public_ip(ip.parse().unwrap()));
         }
         assert!(public_ip("8.8.8.8".parse().unwrap()));

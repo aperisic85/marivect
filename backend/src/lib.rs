@@ -19,8 +19,10 @@ pub mod campbell_profiles;
 pub mod catalog;
 pub mod communication;
 pub mod console;
+pub mod pull;
 pub mod registry;
 pub mod scheduler;
+mod secret;
 
 pub fn logging() {
     tracing_subscriber::fmt()

@@ -3,14 +3,14 @@
 async fn main() -> anyhow::Result<()> {
     marivect::logging();
     let db = marivect::pool().await?;
-    let mut tick = tokio::time::interval(std::time::Duration::from_secs(30));
+    let mut tick = tokio::time::interval(std::time::Duration::from_secs(2));
     #[cfg(unix)]
     let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     loop {
         tokio::select! {
             _ = tick.tick() => {
-                if let Err(error) = sqlx::query("SELECT 1").execute(&db).await {
-                    tracing::error!(%error, "worker database check failed");
+                if let Err(error) = marivect::pull::tick(&db).await {
+                    tracing::error!(%error, "worker poll failed");
                 }
             }
             _ = tokio::signal::ctrl_c() => break,

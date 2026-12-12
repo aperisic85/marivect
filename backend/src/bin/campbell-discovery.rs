@@ -8,19 +8,27 @@ async fn discover(
     Json(input): Json<DiscoveryRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     if !input.valid() {
-        return Err(ApiError(StatusCode::UNPROCESSABLE_ENTITY, "invalid_discovery"));
+        return Err(ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_discovery",
+        ));
     }
-    let _permit = SLOTS.try_acquire().map_err(|_| {
-        ApiError(StatusCode::TOO_MANY_REQUESTS, "discovery_busy")
-    })?;
-    let credentials = (!input.username.is_empty())
-        .then_some((input.username.as_str(), input.password.as_str()));
-    let result = campbell_http::discover(
-        &input.endpoint,
-        input.table.as_deref(),
-        credentials,
+    let _permit = SLOTS
+        .try_acquire()
+        .map_err(|_| ApiError(StatusCode::TOO_MANY_REQUESTS, "discovery_busy"))?;
+    let credentials =
+        (!input.username.is_empty()).then_some((input.username.as_str(), input.password.as_str()));
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(input.timeout_seconds as u64),
+        campbell_http::discover(
+            input.pull,
+            &input.endpoint,
+            input.table.as_deref(),
+            credentials,
+        ),
     )
     .await
+    .map_err(|_| ApiError(StatusCode::GATEWAY_TIMEOUT, "timeout"))?
     .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, "campbell_unreachable"))?;
     Ok(Json(result))
 }

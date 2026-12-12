@@ -40,6 +40,9 @@ services:
     depends_on:
       db: {condition: service_healthy}
   api:
+    environment:
+      <<: *runtime-env
+      MARIVECT_KEY: ${MARIVECT_KEY:?Set MARIVECT_KEY in .env}
     <<: *backend
     networks: [internal, discovery_rpc]
     depends_on:
@@ -51,6 +54,10 @@ services:
       retries: 10
     restart: unless-stopped
   worker:
+    networks: [internal, discovery_rpc]
+    environment:
+      <<: *runtime-env
+      MARIVECT_KEY: ${MARIVECT_KEY:?Set MARIVECT_KEY in .env}
     <<: *backend
     command: [worker]
     depends_on:

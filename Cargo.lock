@@ -857,6 +857,7 @@ dependencies = [
  "argon2",
  "axum",
  "chrono",
+ "ring",
  "serde",
  "serde_json",
  "sha2",

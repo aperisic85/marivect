@@ -13,7 +13,7 @@ async function api<T>(url:string,options:RequestInit={},signal?:AbortSignal):Pro
  const r=await fetch(url,{...options,signal,credentials:'same-origin'});
  if(!r.ok){const b=await r.json().catch(()=>null);const code=b?.error?.code;
  if(r.status===401&&!url.endsWith('/login')){client.removeQueries({queryKey:['tenant']});void client.invalidateQueries({queryKey:['me']});}
- const messages:Record<string,string>={invalid_login:'E-mail ili lozinka nisu ispravni.',invalid_origin:'Adresa preglednika ne odgovara APP_ORIGIN postavci servera. Provjeri protokol, IP ili naziv i port.',csrf_required:'Osvježi stranicu i pokušaj ponovno.',admin_required:'Potreban je administrator.',tenant_access_denied:'Nemaš pristup organizaciji.',invalid_device:'Provjeri podatke uređaja.',duplicate_key:'Ključ već postoji.',invalid_parameter:'Provjeri parametar.',invalid_sensor:'Provjeri mjerni kanal.',invalid_interval:'Interval mora biti između 10 i 604800 sekundi.',campbell_unreachable:'Dohvat nije uspio. Provjeri DNS, port, pristupne podatke, mrežu i javnu IPv4 adresu. Privatne adrese nisu dopuštene za GUI dohvat.',campbell_table_not_found:'Prvo spremi konfiguraciju tablice.',campbell_unit_conflict:'Jedinica postojećeg kanala razlikuje se od pronađene.',invalid_discovery:'Provjeri adresu i pristupne podatke.',discovery_busy:'Dohvat je zauzet, pokušaj ponovno.',invalid_campbell_profile:'Provjeri DNS/IP adresu s portom, vremenski pomak i jedinstvene nazive tablica.',invalid_mapping:'Provjeri mapiranje; polje i kanal moraju biti jedinstveni.',sensor_limit:'Najviše 128 kanala po uređaju.',invalid_site:'Provjeri naziv i koordinate lokacije.',site_in_use:'Lokacija ima povezane uređaje. Prvo ih premjesti.',site_not_found:'Lokacija nije pronađena.',login_required:'Sesija je istekla. Prijavi se ponovno.'};
+ const messages:Record<string,string>={credential_error:'Provjeri ključ MARIVECT_KEY na serveru.',credentials_missing:'Ponovno unesi pristupne podatke za ovu adresu.',invalid_login:'E-mail ili lozinka nisu ispravni.',invalid_origin:'Adresa preglednika ne odgovara APP_ORIGIN postavci servera. Provjeri protokol, IP ili naziv i port.',csrf_required:'Osvježi stranicu i pokušaj ponovno.',admin_required:'Potreban je administrator.',tenant_access_denied:'Nemaš pristup organizaciji.',invalid_device:'Provjeri podatke uređaja.',duplicate_key:'Ključ već postoji.',invalid_parameter:'Provjeri parametar.',invalid_sensor:'Provjeri mjerni kanal.',invalid_interval:'Interval mora biti između 10 i 604800 sekundi.',campbell_unreachable:'Dohvat nije uspio. Provjeri DNS, port, pristupne podatke, mrežu i javnu IPv4 adresu. Privatne adrese nisu dopuštene za GUI dohvat.',campbell_table_not_found:'Prvo spremi konfiguraciju tablice.',campbell_unit_conflict:'Jedinica postojećeg kanala razlikuje se od pronađene.',invalid_discovery:'Provjeri adresu i pristupne podatke.',discovery_busy:'Dohvat je zauzet, pokušaj ponovno.',invalid_campbell_profile:'Provjeri DNS/IP adresu s portom, vremenski pomak i jedinstvene nazive tablica.',invalid_mapping:'Provjeri mapiranje; polje i kanal moraju biti jedinstveni.',sensor_limit:'Najviše 128 kanala po uređaju.',invalid_site:'Provjeri naziv i koordinate lokacije.',site_in_use:'Lokacija ima povezane uređaje. Prvo ih premjesti.',site_not_found:'Lokacija nije pronađena.',login_required:'Sesija je istekla. Prijavi se ponovno.'};
  throw new Error(messages[code]??(r.status===429?'Previše pokušaja. Pričekaj.':`Zahtjev nije uspio (${r.status}).`));}
  return r.status===204?undefined as T:r.json();
 }
@@ -125,62 +125,658 @@ function CommunicationPanel({tenant,device,csrf,admin}:{tenant:string;device:Dev
  <button type="button" className="secondary" disabled={busy||draft.length>=128} onClick={()=>setDraft([...draft,{external_key:'',sensor_id:''}])}>+ Polje</button><button disabled={busy}>Spremi mapiranje</button><button type="button" className="secondary" disabled={busy} onClick={()=>setDraft(null)}>Odustani</button></form>}
  {error&&<p role="alert">{error}</p>}</section>;
 }
-type CampbellTable={table_name:string;interval_seconds:number;initial_records:number;selected:boolean};
-type CampbellProfile={endpoint:string;clock_offset_minutes:number;credential_ref:string|null};
-function CampbellPanel({tenant,device,csrf,admin}:{tenant:string;device:Device;csrf:string;admin:boolean}){
- const path='/api/v1/tenants/'+tenant+'/devices/'+device.id+'/campbell';
- const key=['tenant',tenant,'campbell',device.id];
- const q=useQuery<{profile:CampbellProfile|null;tables:CampbellTable[];polling_implemented:boolean}>({queryKey:key,queryFn:({signal})=>api(path,{},signal)});
- const [draft,setDraft]=useState<CampbellProfile|null>(null),[tables,setTables]=useState<CampbellTable[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState('');
- const [username,setUsername]=useState(''),[password,setPassword]=useState(''),[found,setFound]=useState<string[]|null>(null),[fields,setFields]=useState<Record<string,{name:string;units:string|null}[]>>({}),[discovering,setDiscovering]=useState(false),[notice,setNotice]=useState('');
- async function discover(table?:string){
-  if(!draft||!draft.endpoint.trim())return;
-  setDiscovering(true);setError('');setNotice('');
-  try{
-   const r=await api<{tables?:string[];fields?:{name:string;units:string|null}[]}>(path+'/discover',post({endpoint:draft.endpoint.trim(),username,password,table:table??null},csrf),AbortSignal.timeout(27000));
-   if(table){setFields(old=>({...old,[table]:r.fields??[]}));setNotice('Parametri učitani: '+(r.fields?.length??0));}
-   else{setFound(r.tables??[]);setNotice('Veza uspješna. Pronađeno tablica: '+(r.tables?.length??0));}
-  }catch(e){setError((e as Error).message);}finally{setDiscovering(false);}
- }
- const [chosen,setChosen]=useState<Record<string,string[]>>({});
- const mq=useQuery<{mappings:{table_name:string;field_name:string;sensor_id:string;key:string;unit:string}[]}>({queryKey:['tenant',tenant,'campbell-mappings',device.id],queryFn:({signal})=>api(path+'/mappings',{},signal)});
- async function importFields(table:string){
-  const selected=(fields[table]??[]).filter(f=>(chosen[table]??[]).includes(f.name));
-  if(!selected.length)return;
-  setBusy(true);setError('');setNotice('');
-  try{
-   const r=await api<{created:number}>(path+'/mappings',post({table,fields:selected.map(f=>({name:f.name,unit:f.units??''}))},csrf));
-   await client.invalidateQueries({queryKey:['tenant',tenant,'campbell-mappings',device.id]});
-   await client.invalidateQueries({queryKey:['tenant',tenant,'sensors',device.id]});
-   await client.invalidateQueries({queryKey:['tenant',tenant,'device',device.id]});
-   setNotice('Dodano novih mjernih kanala: '+r.created);
-  }catch(e){setError((e as Error).message);}finally{setBusy(false);}
- }
- const update=(i:number,patch:Partial<CampbellTable>)=>setTables(old=>old.map((t,j)=>i===j?{...t,...patch}:t));
- return <section><div className="section-title"><h2>Campbell – komunikacijski profil</h2>{admin&&q.data&&!draft&&<button className="secondary" onClick={()=>{setDraft(q.data!.profile??{endpoint:'',clock_offset_minutes:0,credential_ref:null});setTables(q.data!.tables.map(t=>({...t})));setError('');setFound(null);setFields({});setChosen({});setNotice('');setUsername('');setPassword('');}}>Uredi profil</button>}</div>
- <p className="hint">Konfiguracija se sprema u bazu. Automatski PULL još nije aktivan. Unesi IP adresu ili DNS/DDNS naziv s portom.</p>
- {q.isPending&&<p>Učitavam profil…</p>}{q.isError&&<p role="alert">{q.error.message}</p>}
- {q.data?.profile?<><p>Adresa: {q.data.profile.endpoint} · pomak sata: {q.data.profile.clock_offset_minutes} min</p><p>Referenca vjerodajnice: {q.data.profile.credential_ref??'Bez autentikacije'}</p>{q.data.tables.map(t=><p key={t.table_name}>{t.table_name} · {t.interval_seconds} s · početno {t.initial_records} zapisa · {t.selected?'Odabrana':'Neodabrana'}</p>)}</>:q.data&&<p>Nije konfigurirano.</p>}
- {admin&&draft&&<form onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');try{await api(path,{...post({...draft,endpoint:draft.endpoint.trim(),tables},csrf),method:'PUT'});await client.invalidateQueries({queryKey:key});setDraft(null);setPassword('');setUsername('');}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}>
- <label>IP / DNS naziv i port<input required placeholder="sample.ddns.net:8010" maxLength={259} value={draft.endpoint} onChange={e=>{setDraft({...draft,endpoint:e.target.value});setFound(null);setFields({});setNotice('');}}/></label>
- <label>UTC pomak sata dataloggera (minute)<input required type="number" min={-840} max={840} value={draft.clock_offset_minutes} onChange={e=>setDraft({...draft,clock_offset_minutes:Number(e.target.value)})}/></label>
- <label>Referenca vjerodajnice (ne lozinka)<input maxLength={64} value={draft.credential_ref??''} onChange={e=>setDraft({...draft,credential_ref:e.target.value||null})}/></label>
- <p className="hint">Referenca je rezervirana za buduće povezivanje s tajnama na serveru.</p>
- <label>Korisničko ime za test<input autoComplete="off" maxLength={256} value={username} onChange={e=>setUsername(e.target.value)}/></label>
- <label>Lozinka za test<input type="password" autoComplete="new-password" maxLength={1024} value={password} onChange={e=>setPassword(e.target.value)}/></label>
- <p className="hint">Pristupni podaci služe samo ovom zahtjevu. HTTP nije šifriran; koristi pouzdanu mrežu/VPN. GUI dohvat zasad dopušta samo javnu IPv4 adresu.</p>
- <button type="button" disabled={busy||discovering||!draft.endpoint.trim()} onClick={()=>void discover()}>{discovering?'Dohvat…':'Testiraj vezu i učitaj tablice'}</button>
- {notice&&<p role="status">{notice}</p>}
- {found&&<div><h3>Pronađene tablice</h3>{found.length===0&&<p>Nema tablica.</p>}{found.map(name=><label key={name}><input type="checkbox" checked={tables.some(t=>t.table_name===name)} disabled={busy||discovering||(!tables.some(t=>t.table_name===name)&&tables.length>=32)} onChange={e=>{if(e.target.checked)setTables(old=>[...old,{table_name:name,interval_seconds:600,initial_records:3,selected:true}]);else setTables(old=>old.filter(t=>t.table_name!==name));}}/>{name}</label>)}</div>}
- {tables.map((t,i)=><div key={i}><label>Naziv tablice<input required pattern="[A-Za-z0-9_]+" maxLength={64} value={t.table_name} onChange={e=>update(i,{table_name:e.target.value})}/></label>
- <label>Interval (s)<input required type="number" min={10} max={604800} value={t.interval_seconds} onChange={e=>update(i,{interval_seconds:Number(e.target.value)})}/></label>
- <label>Početni broj zapisa<input required type="number" min={1} max={1000} value={t.initial_records} onChange={e=>update(i,{initial_records:Number(e.target.value)})}/></label>
- <label><input type="checkbox" checked={t.selected} onChange={e=>update(i,{selected:e.target.checked})}/> Odabrana za budući dohvat</label>
- <button type="button" className="secondary" disabled={busy||discovering||!t.table_name} onClick={()=>void discover(t.table_name)}>Učitaj parametre</button>{fields[t.table_name]&&<table><thead><tr><th>Odabir</th><th>Parametar</th><th>Jedinica</th></tr></thead><tbody>{fields[t.table_name].map(f=><tr key={f.name}><td><input type="checkbox" checked={(chosen[t.table_name]??[]).includes(f.name)} onChange={e=>setChosen(old=>({...old,[t.table_name]:e.target.checked?[...(old[t.table_name]??[]),f.name]:(old[t.table_name]??[]).filter(n=>n!==f.name)}))}/></td><td>{f.name}</td><td>{f.units??"—"}</td></tr>)}</tbody></table>}{fields[t.table_name]&&<><button type="button" disabled={busy||discovering||!(chosen[t.table_name]?.length)||!q.data?.tables.some(x=>x.table_name===t.table_name)||q.data?.profile?.endpoint!==draft.endpoint.trim()} onClick={()=>void importFields(t.table_name)}>Dodaj odabrane mjerne kanale</button><p className="hint">Prvo spremi profil i tablicu. Odaberi samo brojčane parametre; tekstualni zapisi nisu podržani.</p></>}<button type="button" className="secondary" disabled={discovering} onClick={()=>setTables(old=>old.filter((_,j)=>i!==j))}>Ukloni tablicu</button></div>)}
- <button type="button" className="secondary" disabled={tables.length>=32||busy} onClick={()=>setTables(old=>[...old,{table_name:'',interval_seconds:600,initial_records:3,selected:true}])}>+ Dodaj tablicu</button>
- <button disabled={busy||discovering}>Spremi profil</button><button type="button" className="secondary" disabled={busy} onClick={()=>{setDraft(null);setPassword('');setUsername('');}}>Odustani</button></form>}
- {admin&&q.data?.profile&&!draft&&<button className="secondary" disabled={busy} onClick={async()=>{if(!window.confirm('Ukloniti Campbell konfiguraciju? Mjerenja ostaju.'))return;setBusy(true);setError('');try{await api(path,{method:'DELETE',headers:{'X-CSRF-Token':csrf}});await client.invalidateQueries({queryKey:key});}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}>Ukloni profil</button>}
- {mq.data&&mq.data.mappings.length>0&&<div><h3>Povezani mjerni kanali</h3><table><thead><tr><th>Tablica</th><th>Parametar</th><th>Jedinica</th></tr></thead><tbody>{mq.data.mappings.map(m=><tr key={m.sensor_id}><td>{m.table_name}</td><td>{m.field_name}</td><td>{m.unit}</td></tr>)}</tbody></table></div>}{error&&<p role="alert">{error}</p>}</section>;
+type CampbellTable = {
+  table_name: string;
+  interval_seconds: number;
+  initial_records: number;
+  selected: boolean;
+};
+type CampbellProfile = {
+  endpoint: string;
+  clock_offset_minutes: number;
+  has_credentials: boolean;
+  timeout_seconds: number;
+  pull_enabled: boolean;
+};
+function CampbellPanel({
+  tenant,
+  device,
+  csrf,
+  admin,
+}: {
+  tenant: string;
+  device: Device;
+  csrf: string;
+  admin: boolean;
+}) {
+  const path = '/api/v1/tenants/' + tenant + '/devices/' + device.id + '/campbell';
+  const key = ['tenant', tenant, 'campbell', device.id];
+  const q = useQuery<{
+    profile: CampbellProfile | null;
+    tables: CampbellTable[];
+    runs: { name: string; status: string | null; time: string | null }[];
+  }>({ refetchInterval: 15000, queryKey: key, queryFn: ({ signal }) => api(path, {}, signal) });
+  const [draft, setDraft] = useState<CampbellProfile | null>(null),
+    [tables, setTables] = useState<CampbellTable[]>([]),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('');
+  const [username, setUsername] = useState(''),
+    [password, setPassword] = useState(''),
+    [found, setFound] = useState<string[] | null>(null),
+    [fields, setFields] = useState<Record<string, { name: string; units: string | null }[]>>({}),
+    [discovering, setDiscovering] = useState(false),
+    [notice, setNotice] = useState('');
+  async function discover(table?: string, test = false) {
+    setAction(test ? 'test' : table ? 'fields' : 'list');
+    if (!draft || !draft.endpoint.trim()) return;
+    setDiscovering(true);
+    setError('');
+    setNotice('');
+    try {
+      const r = await api<{ tables?: string[]; fields?: { name: string; units: string | null }[] }>(
+        path + '/discover',
+        post(
+          {
+            endpoint: draft.endpoint.trim(),
+            timeout_seconds: draft.timeout_seconds,
+            auth: auth(),
+            table: table ?? null,
+          },
+          csrf,
+        ),
+        AbortSignal.timeout(40000),
+      );
+      if (table) {
+        setFields((old) => ({ ...old, [table]: r.fields ?? [] }));
+        setNotice('Parametri učitani: ' + (r.fields?.length ?? 0));
+      } else if (test) {
+        setNotice('Veza je uspješna. Datalogger je odgovorio.');
+      } else {
+        setFound(r.tables ?? []);
+        setNotice('Veza uspješna. Pronađeno tablica: ' + (r.tables?.length ?? 0));
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setDiscovering(false);
+    }
+  }
+  const [chosen, setChosen] = useState<Record<string, string[]>>({});
+  const mq = useQuery<{
+    mappings: { table_name: string; field_name: string; sensor_id: string; key: string; unit: string }[];
+  }>({
+    queryKey: ['tenant', tenant, 'campbell-mappings', device.id],
+    queryFn: ({ signal }) => api(path + '/mappings', {}, signal),
+  });
+  async function importFields(table: string) {
+    const selected = (fields[table] ?? []).filter((f) => (chosen[table] ?? []).includes(f.name));
+    if (!selected.length) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const r = await api<{ created: number }>(
+        path + '/mappings',
+        post({ table, fields: selected.map((f) => ({ name: f.name, unit: f.units ?? '' })) }, csrf),
+      );
+      await client.invalidateQueries({ queryKey: ['tenant', tenant, 'campbell-mappings', device.id] });
+      await client.invalidateQueries({ queryKey: ['tenant', tenant, 'sensors', device.id] });
+      await client.invalidateQueries({ queryKey: ['tenant', tenant, 'device', device.id] });
+      setNotice('Dodano novih mjernih kanala: ' + r.created);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const update = (i: number, patch: Partial<CampbellTable>) =>
+    setTables((old) => old.map((t, j) => (i === j ? { ...t, ...patch } : t)));
+  const profile = q.data?.profile;
+  const [replace, setReplace] = useState(false);
+  const saved = !!profile?.has_credentials && profile.endpoint === draft?.endpoint.trim();
+  const locked = busy || discovering;
+  const auth = () =>
+    !draft?.has_credentials
+      ? { mode: 'off' }
+      : saved && !replace
+        ? { mode: 'saved' }
+        : { mode: 'replace', username, password };
+  const canTest =
+    !!draft?.endpoint.trim() &&
+    (auth().mode !== 'replace' || !!username.trim()) &&
+    draft.timeout_seconds >= 1 &&
+    draft.timeout_seconds <= 30;
+  const clear = () => {
+    setPassword('');
+    setUsername('');
+    setReplace(false);
+    setError('');
+    setFound(null);
+    setFields({});
+    setChosen({});
+    setNotice('');
+  };
+  const begin = () => {
+    clear();
+    setDraft(
+      profile ?? {
+        endpoint: '',
+        clock_offset_minutes: 0,
+        has_credentials: false,
+        timeout_seconds: 30,
+        pull_enabled: false,
+      },
+    );
+    setTables(q.data!.tables.map((t) => ({ ...t })));
+  };
+  const [message, setMessage] = useState('');
+  const [action, setAction] = useState('');
+  return (
+    <section className="cb">
+      <div className="section-title">
+        <h2>Campbell Scientific</h2>
+        {admin && q.data && !draft && (
+          <button
+            onClick={() => {
+              setMessage('');
+              begin();
+            }}
+          >
+            {profile ? 'Uredi profil' : 'Postavi vezu'}
+          </button>
+        )}
+      </div>
+      {q.isPending && <p>Učitavam profil…</p>}
+      {q.isError && <p role="alert">{q.error.message}</p>}
+      {message && !draft && <p role="status">{message}</p>}
+      {!draft && profile && (
+        <>
+          <div className="facts">
+            <div>
+              Odredište<strong>{profile.endpoint}</strong>
+            </div>
+            <div>
+              HTTP autentikacija<strong>{profile.has_credentials ? 'Spremljena' : 'Isključena'}</strong>
+            </div>
+            <div>
+              UTC pomak<strong>{profile.clock_offset_minutes} min</strong>
+            </div>
+            <div>
+              Timeout<strong>{profile.timeout_seconds} s</strong>
+            </div>
+            <div>
+              Automatski PULL<strong>{profile.pull_enabled ? 'Uključen' : 'Isključen'}</strong>
+            </div>
+          </div>
+          {!!q.data?.tables.length && (
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Tablica</th>
+                    <th>Interval</th>
+                    <th>Kanali</th>
+                    <th>Stanje</th>
+                    <th>Zadnji uspješan dohvat</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {q.data.tables.map((t) => {
+                    const run = q.data.runs.find((r) => r.name === t.table_name);
+                    const count = mq.data?.mappings.filter((m) => m.table_name === t.table_name).length;
+                    return (
+                      <tr key={t.table_name}>
+                        <td>{t.table_name}</td>
+                        <td>{t.interval_seconds} s</td>
+                        <td>{count ?? '—'}</td>
+                        <td>
+                          {!t.selected ? (
+                            'Pauzirano'
+                          ) : count === 0 ? (
+                            'Poveži kanale'
+                          ) : !profile.pull_enabled ? (
+                            'Isključeno'
+                          ) : run?.status === 'error' ? (
+                            <b>Dohvat nije uspio</b>
+                          ) : run?.status === 'empty' ? (
+                            'Nema novih zapisa'
+                          ) : run?.status === 'ok' ? (
+                            'Uspješno'
+                          ) : (
+                            'Čeka dohvat'
+                          )}
+                        </td>
+                        <td>{run?.time ? new Date(run.time).toLocaleString('hr-HR') : '—'}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+      {!draft && q.data && !profile && (
+        <p>Veza još nije postavljena. Za početak pripremi IP adresu ili DNS naziv i port dataloggera.</p>
+      )}
+      {admin && draft && (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (locked || !canTest) return;
+            const stay = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'continue';
+            if (
+              q.data?.tables.some((t) => !tables.some((a) => a.table_name === t.table_name)) &&
+              !confirm(
+                'Uklanjanjem ili preimenovanjem tablice brišu se i njezine veze s kanalima. Nastaviti?',
+              )
+            )
+              return;
+            setBusy(true);
+            setError('');
+            try {
+              const { endpoint, clock_offset_minutes, timeout_seconds, pull_enabled } = draft;
+              await api(path, {
+                ...post(
+                  {
+                    endpoint: endpoint.trim(),
+                    clock_offset_minutes,
+                    timeout_seconds,
+                    pull_enabled,
+                    auth: auth(),
+                    tables,
+                  },
+                  csrf,
+                ),
+                method: 'PUT',
+              });
+              await Promise.all([client.invalidateQueries({ queryKey: key }), mq.refetch()]);
+              if (stay) {
+                setPassword('');
+                setUsername('');
+                setReplace(false);
+                setDraft({ ...draft, endpoint: endpoint.trim() });
+                setNotice('Profil je spremljen. Učitaj parametre i odaberi kanale.');
+              } else {
+                clear();
+                setDraft(null);
+                setMessage('Profil je spremljen.');
+              }
+            } catch (e) {
+              setError((e as Error).message);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <fieldset disabled={locked}>
+            <legend>Veza s dataloggerom</legend>
+            <div className="conn">
+              <label>
+                IP / DNS naziv i port
+                <input
+                  required
+                  placeholder="sample.ddns.net:8010"
+                  maxLength={259}
+                  value={draft.endpoint}
+                  onChange={(e) => {
+                    clear();
+                    setDraft({ ...draft, endpoint: e.target.value });
+                  }}
+                />
+              </label>
+              <label>
+                UTC pomak (min)
+                <input
+                  required
+                  type="number"
+                  min={-840}
+                  max={840}
+                  value={draft.clock_offset_minutes}
+                  onChange={(e) => setDraft({ ...draft, clock_offset_minutes: Number(e.target.value) })}
+                />
+              </label>
+              <label>
+                Timeout (1–30 s)
+                <input
+                  required
+                  type="number"
+                  min={1}
+                  max={30}
+                  value={draft.timeout_seconds || ''}
+                  onChange={(e) => setDraft({ ...draft, timeout_seconds: Number(e.target.value) })}
+                />
+              </label>
+            </div>
+            <label>
+              <input
+                type="checkbox"
+                checked={draft.has_credentials}
+                onChange={(e) => {
+                  clear();
+                  setDraft({ ...draft, has_credentials: e.target.checked });
+                }}
+              />
+              HTTP autentikacija
+            </label>
+            {!draft.has_credentials && profile?.has_credentials && (
+              <p className="warning">Spremanjem ćeš izbrisati pristupne podatke.</p>
+            )}
+            {draft.has_credentials &&
+              (saved && !replace ? (
+                <div className="actions">
+                  Pristupni podaci su spremljeni.
+                  <button type="button" className="secondary" onClick={() => setReplace(true)}>
+                    Promijeni podatke
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {profile?.has_credentials && !saved && (
+                    <p className="warning">Adresa je promijenjena. Unesi podatke za novo odredište.</p>
+                  )}
+                  <div className="grid">
+                    <label>
+                      Korisničko ime
+                      <input
+                        required
+                        autoComplete="off"
+                        placeholder="anonymous"
+                        maxLength={256}
+                        value={username}
+                        onChange={(e) => {
+                          setUsername(e.target.value);
+                          setNotice('');
+                        }}
+                      />
+                    </label>
+                    <label>
+                      Lozinka (opcionalno)
+                      <input
+                        type="password"
+                        autoComplete="new-password"
+                        maxLength={1024}
+                        value={password}
+                        onChange={(e) => {
+                          setPassword(e.target.value);
+                          setNotice('');
+                        }}
+                      />
+                    </label>
+                  </div>
+                  {saved && (
+                    <button type="button" className="secondary" onClick={clear}>
+                      Zadrži spremljene podatke
+                    </button>
+                  )}
+                </>
+              ))}
+            <p className="hint">
+              Dostupne su samo javne IPv4 adrese i DNS nazivi koji na njih upućuju. HTTP ne šifrira promet.
+              Koristi pouzdanu mrežu ili VPN.
+            </p>
+            <div className="actions">
+              <button
+                type="button"
+                className="secondary"
+                disabled={!canTest}
+                onClick={() => void discover(undefined, true)}
+              >
+                {discovering && action === 'test' ? 'Provjeravam…' : 'Testiraj vezu'}
+              </button>
+              <button type="button" disabled={!canTest} onClick={() => void discover()}>
+                {discovering && action === 'list' ? 'Tražim tablice…' : 'Otkrij tablice'}
+              </button>
+            </div>
+            {notice && <p role="status">{notice}</p>}
+            {error && <p role="alert">{error}</p>}
+          </fieldset>
+          <fieldset disabled={locked}>
+            <legend>Tablice i mjerni kanali</legend>
+            {found && (
+              <div>
+                <h3>Pronađene tablice</h3>
+                {found.length === 0 && <p>Nema tablica.</p>}
+                {found.map((name) => (
+                  <label key={name}>
+                    <input
+                      type="checkbox"
+                      checked={tables.some((t) => t.table_name === name)}
+                      disabled={
+                        busy ||
+                        discovering ||
+                        (!tables.some((t) => t.table_name === name) && tables.length >= 32)
+                      }
+                      onChange={(e) => {
+                        if (e.target.checked)
+                          setTables((old) => [
+                            ...old,
+                            { table_name: name, interval_seconds: 600, initial_records: 3, selected: true },
+                          ]);
+                        else setTables((old) => old.filter((t) => t.table_name !== name));
+                      }}
+                    />
+                    {name}
+                  </label>
+                ))}
+              </div>
+            )}
+            {tables.map((t, i) => (
+              <div className="trow" key={i}>
+                <div className="conn">
+                  <label>
+                    Naziv tablice
+                    <input
+                      required
+                      pattern="[A-Za-z0-9_]+"
+                      maxLength={64}
+                      value={t.table_name}
+                      onChange={(e) => update(i, { table_name: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Interval (s)
+                    <input
+                      required
+                      type="number"
+                      min={10}
+                      max={604800}
+                      value={t.interval_seconds}
+                      onChange={(e) => update(i, { interval_seconds: Number(e.target.value) })}
+                    />
+                  </label>
+                  <label>
+                    Početni broj zapisa
+                    <input
+                      required
+                      type="number"
+                      min={1}
+                      max={1000}
+                      value={t.initial_records}
+                      onChange={(e) => update(i, { initial_records: Number(e.target.value) })}
+                    />
+                  </label>
+                </div>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={t.selected}
+                    onChange={(e) => update(i, { selected: e.target.checked })}
+                  />{' '}
+                  Uključi tablicu u PULL
+                </label>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy || discovering || !t.table_name}
+                  onClick={() => void discover(t.table_name)}
+                >
+                  {discovering && action === 'fields' ? 'Učitavam…' : 'Učitaj parametre'}
+                </button>
+                {fields[t.table_name] && (
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Odabir</th>
+                        <th>Parametar</th>
+                        <th>Jedinica</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {fields[t.table_name].map((f) => (
+                        <tr key={f.name}>
+                          <td>
+                            <input
+                              type="checkbox"
+                              checked={(chosen[t.table_name] ?? []).includes(f.name)}
+                              onChange={(e) =>
+                                setChosen((old) => ({
+                                  ...old,
+                                  [t.table_name]: e.target.checked
+                                    ? [...(old[t.table_name] ?? []), f.name]
+                                    : (old[t.table_name] ?? []).filter((n) => n !== f.name),
+                                }))
+                              }
+                            />
+                          </td>
+                          <td>{f.name}</td>
+                          <td>{f.units ?? '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+                {fields[t.table_name] && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={
+                        busy ||
+                        discovering ||
+                        !chosen[t.table_name]?.length ||
+                        !q.data?.tables.some((x) => x.table_name === t.table_name) ||
+                        q.data?.profile?.endpoint !== draft.endpoint.trim()
+                      }
+                      onClick={() => void importFields(t.table_name)}
+                    >
+                      Dodaj odabrane mjerne kanale
+                    </button>
+                    <p className="hint">
+                      Odaberi samo brojčane parametre. Za novu tablicu prvo odaberi „Spremi i nastavi s
+                      kanalima”.
+                    </p>
+                  </>
+                )}
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={discovering}
+                  onClick={() => setTables((old) => old.filter((_, j) => i !== j))}
+                >
+                  Ukloni tablicu
+                </button>
+              </div>
+            ))}
+            <button
+              type="button"
+              className="secondary"
+              disabled={tables.length >= 32 || busy}
+              onClick={() =>
+                setTables((old) => [
+                  ...old,
+                  { table_name: '', interval_seconds: 600, initial_records: 3, selected: true },
+                ])
+              }
+            >
+              + Dodaj tablicu
+            </button>
+          </fieldset>
+          <label>
+            <input
+              type="checkbox"
+              disabled={locked}
+              checked={draft.pull_enabled}
+              onChange={(e) => setDraft({ ...draft, pull_enabled: e.target.checked })}
+            />
+            Automatski PULL
+          </label>
+          <p className="hint">
+            Dohvat počinje nakon spremanja, samo za uključene tablice s povezanim mjernim kanalima.
+          </p>
+          <div className="actions save">
+            <button disabled={locked || !canTest}>{busy ? 'Spremam…' : 'Spremi profil'}</button>
+            {tables.length > 0 && (
+              <button value="continue" className="secondary" disabled={locked || !canTest}>
+                Spremi i nastavi s kanalima
+              </button>
+            )}
+            <button
+              type="button"
+              className="secondary"
+              disabled={locked}
+              onClick={() => {
+                clear();
+                setDraft(null);
+              }}
+            >
+              Zatvori bez spremanja
+            </button>
+          </div>
+        </form>
+      )}
+      {admin && q.data?.profile && !draft && (
+        <button
+          className="secondary"
+          disabled={busy}
+          onClick={async () => {
+            if (
+              !window.confirm(
+                'Ukloniti Campbell konfiguraciju i spremljene pristupne podatke? Mjerenja ostaju.',
+              )
+            )
+              return;
+            setBusy(true);
+            setError('');
+            try {
+              await api(path, { method: 'DELETE', headers: { 'X-CSRF-Token': csrf } });
+              setMessage('Profil je uklonjen.');
+              await Promise.all([client.invalidateQueries({ queryKey: key }), mq.refetch()]);
+            } catch (e) {
+              setError((e as Error).message);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          Ukloni profil
+        </button>
+      )}
+      {mq.data && mq.data.mappings.length > 0 && (
+        <div>
+          <h3>Povezani mjerni kanali</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Tablica</th>
+                <th>Parametar</th>
+                <th>Jedinica</th>
+              </tr>
+            </thead>
+            <tbody>
+              {mq.data.mappings.map((m) => (
+                <tr key={m.sensor_id}>
+                  <td>{m.table_name}</td>
+                  <td>{m.field_name}</td>
+                  <td>{m.unit}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {!draft && error && <p role="alert">{error}</p>}
+    </section>
+  );
 }
 function Board({member,csrf}:{member:Member;csrf:string}){
  const tenant=member.tenant_id,admin=member.role==='tenant_admin';
@@ -218,7 +814,7 @@ function App(){
   client.removeQueries({queryKey:['tenant']});setTenant('');client.setQueryData(['me'],data);
  }
  function refresh(){client.removeQueries({queryKey:['tenant']});client.setQueryData(['me'],null);setTenant('');void client.invalidateQueries({queryKey:['me']});}
- return <main><header><div className="mark">M</div><div><h1>Marivect</h1><p>Nadzor udaljene opreme</p></div><span className="badge">0.5.4</span></header>
+ return <main><header><div className="mark">M</div><div><h1>Marivect</h1><p>Nadzor udaljene opreme</p></div><span className="badge">0.5.5</span></header>
  {me.isPending?<section role="status">Provjeravam sesiju…</section>:me.isError?<section role="alert">{me.error.message}<button onClick={()=>void me.refetch()}>Pokušaj ponovno</button></section>:!me.data?<Login done={completeLogin}/>:
  <><section className="toolbar"><div><strong>{me.data.user.email}</strong><p className="hint">{active?roles[active.role]:'Nema članstva'}</p></div><div><label htmlFor="tenant">Organizacija</label><select id="tenant" value={active?.tenant_id??''} onChange={e=>{void client.cancelQueries({queryKey:['tenant']});client.removeQueries({queryKey:['tenant']});setTenant(e.target.value);}}>{me.data.memberships.map(m=><option key={m.tenant_id} value={m.tenant_id}>{m.name}</option>)}</select></div><button className="secondary" onClick={async()=>{setError('');try{await api('/api/v1/auth/logout',post({},me.data!.user.csrf_token));refresh();}catch(e){setError((e as Error).message);}}}>Odjava</button>{error&&<p role="alert">{error}</p>}</section>
  {active?<Board key={active.tenant_id} member={active} csrf={me.data.user.csrf_token}/>:<section>Nema članstava. Administrator treba dodijeliti organizaciju.</section>}</>}
