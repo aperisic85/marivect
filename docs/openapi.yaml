@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Marivect development API
-  version: 0.5.3
+  version: 0.5.4
 servers:
 - url: /
 paths:
@@ -410,6 +410,39 @@ paths:
         '404': {description: Device not found}
         '422': {description: Invalid request}
         '502': {description: Discovery failed}
+  /api/v1/tenants/{tenant}/devices/{device}/campbell/mappings:
+    parameters:
+    - {name: tenant, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: device, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      security: [{userSession: []}]
+      responses:
+        '200': {description: Campbell field mappings}
+    post:
+      security: [{userSession: []}]
+      description: Administrator with Origin and CSRF. Idempotent import of selected numeric fields.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [table, fields]
+              properties:
+                table: {type: string}
+                fields:
+                  type: array
+                  minItems: 1
+                  maxItems: 128
+                  items:
+                    type: object
+                    required: [name, unit]
+                    properties:
+                      name: {type: string}
+                      unit: {type: string}
+      responses:
+        '200': {description: Number of newly created channels}
+        '409': {description: Channel limit or unit conflict}
 components:
   securitySchemes:
     sourceToken:

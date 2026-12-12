@@ -139,14 +139,16 @@ async fn save(
     .bind(input.credential_ref)
     .execute(&mut *tx)
     .await?;
-    sqlx::query("DELETE FROM campbell_tables WHERE tenant_id=$1 AND device_id=$2")
+    let table_names: Vec<String> = input.tables.iter().map(|t| t.table_name.clone()).collect();
+    sqlx::query("DELETE FROM campbell_tables WHERE tenant_id=$1 AND device_id=$2 AND NOT (table_name=ANY($3))")
         .bind(tenant)
         .bind(device)
+        .bind(table_names)
         .execute(&mut *tx)
         .await?;
     for table in input.tables {
         sqlx::query(
-            "INSERT INTO campbell_tables(tenant_id,device_id,table_name,interval_seconds,initial_records,selected) VALUES($1,$2,$3,$4,$5,$6)",
+            "INSERT INTO campbell_tables(tenant_id,device_id,table_name,interval_seconds,initial_records,selected) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(tenant_id,device_id,table_name) DO UPDATE SET interval_seconds=excluded.interval_seconds,initial_records=excluded.initial_records,selected=excluded.selected",
         )
         .bind(tenant)
         .bind(device)

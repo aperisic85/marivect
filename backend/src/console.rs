@@ -23,6 +23,7 @@ pub fn routes() -> Router<PgPool> {
         .merge(crate::catalog::routes())
         .merge(crate::communication::routes())
         .merge(crate::campbell_profiles::routes())
+        .merge(crate::campbell_channels::routes())
 }
 #[derive(sqlx::FromRow, Serialize)]
 struct Device {

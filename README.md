@@ -1,4 +1,4 @@
-# Marivect — 0.5.3
+# Marivect — 0.5.4
 
 Platforma za nadzor udaljene opreme. Rust/Axum, PostgreSQL, React/TypeScript, Docker Compose. Sučelje na hrvatskom.
 
@@ -76,7 +76,7 @@ docker compose logs -f api worker
 docker compose --profile tools run --build --rm checks
 ```
 
-CI koristi odvojene testne podatke, ne stvarne uređaje. Dovršeni build i integracijske provjere za 0.5.3 još nisu potvrđeni. Detalji starijih implementacija: docs/REGISTRY_0.3.md, docs/COMMUNICATION_0.4.md, docs/STATUS.md i docs/openapi.yaml.
+CI koristi odvojene testne podatke, ne stvarne uređaje. Dovršeni build i integracijske provjere za 0.5.4 još nisu potvrđeni. Detalji starijih implementacija: docs/REGISTRY_0.3.md, docs/COMMUNICATION_0.4.md, docs/STATUS.md i docs/openapi.yaml.
 
 ## 0.5.1 — prijava
 
@@ -88,4 +88,8 @@ U Campbell profilu unesi npr. `sample.ddns.net:8010` ili `192.168.10.20:80`. Nem
 
 ## 0.5.3 — otkrivanje tablica u GUI
 
-U Uređaji → Komunikacija → Uredi profil unesi DNS/IP i port, opcionalno korisničko ime i lozinku za zahtjev, klikni Testiraj vezu i učitaj tablice, označi tablice i klikni Učitaj parametre za pojedinu tablicu. Spremi profil. Podaci za autentikaciju nisu spremljeni niti se vraćaju u odgovoru. Parametri su pregled, ne stvaraju automatski kanale. Automatski PULL nije aktivan. Nova usluga campbell-discovery nema DB mrežu ni host port. GUI dohvat zasad dopušta samo javne IPv4 adrese (uključujući DDNS), blokira privatne i posebne adrese, pinna DNS i nema preusmjeravanja. Privatne dataloggere provjerava lokalni operatorski probe; za GUI privatni pristup potrebna je dodatna mrežna izolacija. Nema nove migracije. HTTP Basic je nešifriran; ne koristiti preko nepouzdane mreže. Za nadogradnju docker compose up -d --build.
+U Uređaji → Komunikacija → Uredi profil unesi DNS/IP i port, opcionalno korisničko ime i lozinku za zahtjev, klikni Testiraj vezu i učitaj tablice, označi tablice i klikni Učitaj parametre za pojedinu tablicu. Spremi profil. Podaci za autentikaciju nisu spremljeni niti se vraćaju u odgovoru. U 0.5.4 odabrani parametri mogu se uvesti u mjerne kanale. Automatski PULL nije aktivan. Nova usluga campbell-discovery nema DB mrežu ni host port. GUI dohvat zasad dopušta samo javne IPv4 adrese (uključujući DDNS), blokira privatne i posebne adrese, pinna DNS i nema preusmjeravanja. Privatne dataloggere provjerava lokalni operatorski probe; za GUI privatni pristup potrebna je dodatna mrežna izolacija. Nema nove migracije. HTTP Basic je nešifriran; ne koristiti preko nepouzdane mreže. Za nadogradnju docker compose up -d --build.
+
+## 0.5.4 — Campbell kanali
+
+Migracija 0010 dodaje mapiranje tablica i polja na mjerne kanale (tenant RLS). Najprije učitaj i spremi tablice; ponovno otvori profil, učitaj parametre, označi brojčane parametre te klikni Dodaj odabrane mjerne kanale. Naziv polja je labela, jedinica se čuva bez pretvorbe, ključ je deterministički po tablici i polju. Ponovni uvoz ne duplicira kanale; promjena jedinice se odbija. Maksimalno 128 kanala po uređaju. Spremanje postojećih tablica čuva mapiranja; uklanjanje tablice briše mapiranje, ne povijest mjerenja ili kanal. Uvoz je admin/CSRF i transakcijski; metadata se potvrđuje pri budućem stvarnom dohvatu. Automatski PULL i trajna pohrana vjerodajnica nisu još implementirani. Nadogradnja: docker compose up -d --build.
