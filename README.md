@@ -1,4 +1,4 @@
-# Marivect — 0.5.0
+# Marivect — 0.5.1
 
 Platforma za nadzor udaljene opreme. Rust/Axum, PostgreSQL, React/TypeScript, Docker Compose. Sučelje na hrvatskom.
 
@@ -77,4 +77,8 @@ docker compose logs -f api worker
 docker compose --profile tools run --build --rm checks
 ```
 
-CI koristi odvojene testne podatke, ne stvarne uređaje. Dovršeni build i integracijske provjere za 0.5.0 još nisu potvrđeni. Detalji starijih implementacija: docs/REGISTRY_0.3.md, docs/COMMUNICATION_0.4.md, docs/STATUS.md i docs/openapi.yaml.
+CI koristi odvojene testne podatke, ne stvarne uređaje. Dovršeni build i integracijske provjere za 0.5.1 još nisu potvrđeni. Detalji starijih implementacija: docs/REGISTRY_0.3.md, docs/COMMUNICATION_0.4.md, docs/STATUS.md i docs/openapi.yaml.
+
+## 0.5.1 — prijava
+
+Frontend nakon login zahtjeva izravno provjerava /api/v1/auth/me i učitava potvrđenu sesiju. Neispravan e-mail, prazna lozinka, greška zahtjeva ili nedostupna sesija prikazuju poruku na obrascu. Nema promjena baze, autentikacijskih pravila ili portova. Ako se prijava ne izvrši, provjeri APP_ORIGIN, dopuštenje kolačića i logove api/frontend.

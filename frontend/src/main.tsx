@@ -18,12 +18,12 @@ async function api<T>(url:string,options:RequestInit={},signal?:AbortSignal):Pro
  return r.status===204?undefined as T:r.json();
 }
 function post(body:unknown,csrf?:string):RequestInit{return {method:'POST',headers:{'Content-Type':'application/json',...(csrf?{'X-CSRF-Token':csrf}:{})},body:JSON.stringify(body)};}
-function Login({done}:{done:()=>void}){
+function Login({done}:{done:()=>Promise<void>}){
  const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
- return <section className="login"><div className="eyebrow">DOBRO DOŠLI</div><h2>Prijava u Marivect</h2><p>Organizacije i udaljena oprema na jednom mjestu.</p><form onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');try{await api('/api/v1/auth/login',post({email,password}));setPassword('');done();}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}>
+ return <section className="login"><div className="eyebrow">DOBRO DOŠLI</div><h2>Prijava u Marivect</h2><p>Organizacije i udaljena oprema na jednom mjestu.</p><form noValidate onSubmit={async e=>{e.preventDefault();setError('');if(!email.trim()||!email.includes('@')){setError('Unesi ispravnu e-mail adresu.');return;}if(!password){setError('Unesi lozinku.');return;}setBusy(true);try{await api('/api/v1/auth/login',post({email:email.trim(),password},undefined),AbortSignal.timeout(20000));await done();setPassword('');}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}>
  <label htmlFor="email">E-mail</label><input id="email" type="email" autoComplete="username" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)}/>
  <label htmlFor="password">Lozinka</label><input id="password" type="password" autoComplete="current-password" required maxLength={1024} value={password} onChange={e=>setPassword(e.target.value)}/>
- {error&&<p role="alert">{error}</p>}<button disabled={busy}>{busy?'Prijava…':'Prijavi se'}</button></form><p className="hint">Prijavi se korisničkim računom svoje organizacije.</p></section>;
+ {error&&<p role="alert">{error}</p>}<button type="submit" disabled={busy}>{busy?'Prijava…':'Prijavi se'}</button>{busy&&<p role="status" className="hint">Provjeravam korisnički račun i sesiju…</p>}</form><p className="hint">Prijavi se korisničkim računom svoje organizacije.</p></section>;
 }
 function Values({tenant,device}:{tenant:string;device:Device}){
  const q=useQuery<{measurements:Reading[]}>({queryKey:['tenant',tenant,'device',device.id],queryFn:({signal})=>api(`/api/v1/tenants/${tenant}/devices/${device.id}/latest`,{},signal),refetchInterval:15000});
@@ -178,9 +178,18 @@ function App(){
  const [tenant,setTenant]=useState(''),[error,setError]=useState('');
  const me=useQuery<Me|null>({queryKey:['me'],queryFn:async({signal})=>{const r=await fetch('/api/v1/auth/me',{signal,credentials:'same-origin'});if(r.status===401)return null;if(!r.ok)throw new Error('Poslužitelj nije dostupan.');return r.json();},refetchInterval:60000});
  const active=me.data?.memberships.find(m=>m.tenant_id===tenant)??me.data?.memberships[0];
+ async function completeLogin(){
+  await client.cancelQueries({queryKey:['me']});
+  const response=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(15000)});
+  if(response.status===401)throw new Error('Prijava je prihvaćena, ali sesija nije dostupna. Provjeri dopuštenje kolačića za ovu adresu.');
+  if(!response.ok)throw new Error('Provjera sesije nije uspjela ('+response.status+').');
+  const data:Me=await response.json();
+  if(!data.user||!Array.isArray(data.memberships))throw new Error('Poslužitelj je vratio neispravan odgovor sesije.');
+  client.removeQueries({queryKey:['tenant']});setTenant('');client.setQueryData(['me'],data);
+ }
  function refresh(){client.removeQueries({queryKey:['tenant']});client.setQueryData(['me'],null);setTenant('');void client.invalidateQueries({queryKey:['me']});}
- return <main><header><div className="mark">M</div><div><h1>Marivect</h1><p>Nadzor udaljene opreme</p></div><span className="badge">0.5.0</span></header>
- {me.isPending?<section role="status">Provjeravam sesiju…</section>:me.isError?<section role="alert">{me.error.message}<button onClick={()=>void me.refetch()}>Pokušaj ponovno</button></section>:!me.data?<Login done={refresh}/>:
+ return <main><header><div className="mark">M</div><div><h1>Marivect</h1><p>Nadzor udaljene opreme</p></div><span className="badge">0.5.1</span></header>
+ {me.isPending?<section role="status">Provjeravam sesiju…</section>:me.isError?<section role="alert">{me.error.message}<button onClick={()=>void me.refetch()}>Pokušaj ponovno</button></section>:!me.data?<Login done={completeLogin}/>:
  <><section className="toolbar"><div><strong>{me.data.user.email}</strong><p className="hint">{active?roles[active.role]:'Nema članstva'}</p></div><div><label htmlFor="tenant">Organizacija</label><select id="tenant" value={active?.tenant_id??''} onChange={e=>{void client.cancelQueries({queryKey:['tenant']});client.removeQueries({queryKey:['tenant']});setTenant(e.target.value);}}>{me.data.memberships.map(m=><option key={m.tenant_id} value={m.tenant_id}>{m.name}</option>)}</select></div><button className="secondary" onClick={async()=>{setError('');try{await api('/api/v1/auth/logout',post({},me.data!.user.csrf_token));refresh();}catch(e){setError((e as Error).message);}}}>Odjava</button>{error&&<p role="alert">{error}</p>}</section>
  {active?<Board key={active.tenant_id} member={active} csrf={me.data.user.csrf_token}/>:<section>Nema članstava. Administrator treba dodijeliti organizaciju.</section>}</>}
  <footer>Marivect · Nadzor udaljene opreme</footer></main>;
