@@ -310,6 +310,7 @@ Od 0.8.1 Nginx i Leaflet koriste `strict-origin-when-cross-origin`. Za podlogu k
 
 | Simptom | Što provjeriti |
 | --- | --- |
+| Frontend se stalno pokreće uz `default.conf failed (13: Permission denied)` | Preuzmi zadnji Dockerfile i pokreni `sudo docker compose up -d --build --no-deps frontend`. Pri izgradnji se automatski postavlja dozvola 0644 za Nginx konfiguraciju. |
 | Preglednik ne otvara aplikaciju | IP, port, dostupnost s klijenta, pravila mreže i stanje frontenda |
 | Prijava vraća 403 ili grešku adrese | Usporedi APP_ORIGIN i adresu preglednika. Nakon izmjene pokreni `sudo docker compose up -d` |
 | Prijava ne prolazi | Provjeri je li bootstrap uspješno završio i koristiš li e-mail administratora |
