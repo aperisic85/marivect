@@ -1,17 +1,6 @@
 :root{--signal:#007e78;--alert:#b73035;--amber:#9a5a00;--rail:#102631;--edge:#d9e3e7}
 [data-theme=dark]{--signal:#50cdb9;--alert:#ff827f;--amber:#f2b552;--rail:#0b151d;--edge:#324451}
 body:has(.signed){font-family:Inter,"Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
-main.signed{padding-bottom:32px}
-.signed .toolbar{margin-bottom:14px;padding-block:10px}
-.signed .toolbar select,.signed .toolbar button{font-weight:550;border-radius:6px}
-.signed .mvNav{background:var(--rail);border:none;gap:4px;padding-inline:12px}
-.signed .mvLogo{color:white;letter-spacing:-.6px;border-color:#ffffff20;padding:18px 22px 24px;margin-bottom:20px}
-.signed .mvLogo svg{color:#60d7c9}
-.signed .mvNav button{color:#b8ced7;border-radius:7px;min-height:44px}
-.signed .mvNav button.active,.signed .mvNav button:hover{background:#21444d;color:white}
-.signed .mvNav button.active{box-shadow:inset 3px 0 #51d6bd}
-.signed .mvNav button:nth-child(6){border:0;margin-top:0;padding-top:11px}
-.signed .mvNav button:nth-child(7){margin-top:24px}
 .navCount{background:#ba303d;color:white;font-size:12px;padding:2px 8px;border-radius:12px;font-weight:700;margin-left:auto}
 .signed .dl .dashboard-header h1{font-size:25px;letter-spacing:-.7px}
 .signed .dl .dashboard-header{margin-bottom:16px}
@@ -61,12 +50,6 @@ main.signed{padding-bottom:32px}
 @media(min-width:901px){.alarmStrip{position:sticky;top:0;z-index:1001}}
 @media(max-width:1100px){
 .aGrid{grid-template-columns:1fr 1fr 1fr;gap:9px}.aLegend{display:none}.aGrid>div:nth-child(2){grid-column:span 2}
-}
-@media(max-width:900px){
-main.signed{padding-bottom:100px}
-.signed .mvNav button:nth-child(7){margin:0}
-.signed .mvNav button.active{box-shadow:inset 0 3px #51d6bd}
-.mvNav .navCount{position:absolute;top:4px;transform:translateX(19px)}
 }
 @media(max-width:620px){
 .alarmStrip{flex-wrap:wrap;gap:6px 10px;margin-bottom:16px}

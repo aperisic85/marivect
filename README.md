@@ -1,6 +1,21 @@
-# Marivect 0.8.1
+# Marivect 0.9.0
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
+
+## Sučelje 0.9.0
+
+Navigacija je na vrhu. Na širinama do 1200 px otvori je gumbom ☰ desno. Klikom na ikonu korisnika pristupaš odabiru organizacije i odjavi.
+
+Traka ispod navigacije otvara alarme. Operativni pregled prikazuje prioritetne alarme i probleme s prijamom jedan uz drugi na širokom zaslonu. Na mobitelu se alarmi prikazuju kao kartice s gumbom za potvrdu. Široke tablice pomiči vodoravno unutar tablice.
+
+Za prijelaz s 0.8.1 na 0.9.0 dovoljno je u direktoriju projekta obnoviti frontend.
+
+```bash
+git pull --ff-only origin master
+sudo docker compose up -d --build --no-deps frontend
+```
+
+## Instalacija i ažuriranje
 
 **Prva instalacija na novom računalu** — slijedi korake 1–7 redom. Primjer koristi Ubuntu Server 24.04 LTS, Bash i pristup s drugog računala u lokalnoj mreži. Instalacija kreira praznu bazu bez demo uređaja i korisnika.
 

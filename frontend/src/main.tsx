@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 import './style.css';
 import {useAlarmFeed, AlarmStrip,priorities} from './Alarms';
 import {Monitor,Menu,type Page} from './Monitor';
+import './workspace.css';
 const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
 type Member={tenant_id:string;name:string;role:'tenant_admin'|'operator'|'viewer'};
 type Me={user:{email:string;csrf_token:string};memberships:Member[]};
@@ -22,7 +23,7 @@ async function api<T>(url:string,options:RequestInit={},signal?:AbortSignal):Pro
 function post(body:unknown,csrf?:string):RequestInit{return {method:'POST',headers:{'Content-Type':'application/json',...(csrf?{'X-CSRF-Token':csrf}:{})},body:JSON.stringify(body)};}
 function Login({done}:{done:()=>Promise<void>}){
  const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
- return <section className="login"><div className="eyebrow">DOBRO DOŠLI</div><h2>Prijava u Marivect</h2><p>Organizacije i udaljena oprema na jednom mjestu.</p><form noValidate onSubmit={async e=>{e.preventDefault();setError('');if(!email.trim()||!email.includes('@')){setError('Unesi ispravnu e-mail adresu.');return;}if(!password){setError('Unesi lozinku.');return;}setBusy(true);try{await api('/api/v1/auth/login',post({email:email.trim(),password},undefined),AbortSignal.timeout(20000));await done();setPassword('');}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}>
+ return <section className="login"><div className="eyebrow">DOBRO DOŠLI</div><h2>Prijava u Marivect</h2><p>Pristupi mjerenjima, alarmima i stanju udaljenih objekata.</p><form noValidate onSubmit={async e=>{e.preventDefault();setError('');if(!email.trim()||!email.includes('@')){setError('Unesi ispravnu e-mail adresu.');return;}if(!password){setError('Unesi lozinku.');return;}setBusy(true);try{await api('/api/v1/auth/login',post({email:email.trim(),password},undefined),AbortSignal.timeout(20000));await done();setPassword('');}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}>
  <label htmlFor="email">E-mail</label><input id="email" type="email" autoComplete="username" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)}/>
  <label htmlFor="password">Lozinka</label><input id="password" type="password" autoComplete="current-password" required maxLength={1024} value={password} onChange={e=>setPassword(e.target.value)}/>
  {error&&<p role="alert">{error}</p>}<button type="submit" disabled={busy}>{busy?'Prijava…':'Prijavi se'}</button>{busy&&<p role="status" className="hint">Provjeravam korisnički račun i sesiju…</p>}</form><p className="hint">Prijavi se korisničkim računom svoje organizacije.</p></section>;
@@ -792,7 +793,7 @@ function CampbellPanel({
     </section>
   );
 }
-function Board({member,csrf}:{member:Member;csrf:string}){
+function Board({member,csrf,account}:{member:Member;csrf:string;account:React.ReactNode}){
  const tenant=member.tenant_id,admin=member.role==='tenant_admin';
  const [page,setPage]=useState<Page>('overview'),[selected,setSelected]=useState(''),[adding,setAdding]=useState(false),[tab,setTab]=useState<'values'|'settings'|'channels'|'communication'>('values');
  const q=useQuery<{devices:Device[];limit:number}>({enabled:member.role!=='viewer',queryKey:['tenant',tenant,'devices'],queryFn:({signal})=>api('/api/v1/tenants/'+tenant+'/devices',{},signal),refetchInterval:30000});
@@ -803,7 +804,7 @@ function Board({member,csrf}:{member:Member;csrf:string}){
  const [detail,select]=useState(''),[filter,setFilter]=useState(''),[location,setLocation]=useState('');
  const go=(next:Page)=>{setPage(next);setSelected('');select('');setAdding(false);setFilter('');setLocation('');window.scrollTo(0,0)};
  const feed=useAlarmFeed(tenant,api,csrf,member.role==='viewer');
- return <><Menu count={feed.active.length} page={page} go={go} viewer={member.role==='viewer'}/>
+ return <><Menu account={account} org={member.name} count={feed.active.length} page={page} go={go} viewer={member.role==='viewer'}/>
  <AlarmStrip feed={feed} open={()=>go('alarms')}/>
  {['overview','objects','alarms','compare','map'].includes(page)?<Monitor feed={feed} tenant={tenant} request={api} page={page} go={go} selected={detail} select={select} filter={filter} setFilter={setFilter} location={location} setLocation={setLocation} manage={admin?id=>{openDevice(id);setTab('settings')}:undefined}/>:<>
  {[q,sq,cq].filter(x=>x.isError).map((x,i)=><p key={i} role="alert">{x.error?.message}</p>)}
@@ -831,10 +832,10 @@ function App(){
   client.removeQueries({queryKey:['tenant']});setTenant('');client.setQueryData(['me'],data);
  }
  function refresh(){client.removeQueries({queryKey:['tenant']});client.setQueryData(['me'],null);setTenant('');void client.invalidateQueries({queryKey:['me']});}
- return <main className={active?"signed":""}><header><div className="mark">M</div><div><h1>Marivect</h1><p>Nadzor udaljene opreme</p></div><span className="badge">0.8.1</span></header>
+ const account=me.data?(<section className="toolbar"><div><strong>{me.data.user.email}</strong><p className="hint">{active?roles[active.role]:'Nema članstva'}</p></div><div><label htmlFor="tenant">Organizacija</label><select id="tenant" value={active?.tenant_id??''} onChange={e=>{void client.cancelQueries({queryKey:['tenant']});client.removeQueries({queryKey:['tenant']});setTenant(e.target.value);}}>{me.data.memberships.map(m=><option key={m.tenant_id} value={m.tenant_id}>{m.name}</option>)}</select></div><button className="secondary" onClick={async()=>{setError('');try{await api('/api/v1/auth/logout',post({},me.data!.user.csrf_token));refresh();}catch(e){setError((e as Error).message);}}}>Odjava</button>{error&&<p role="alert">{error}</p>}</section>):null;
+ return <main className={active?"signed":""}><header><div className="mark">M</div><div><h1>Marivect</h1><p>Nadzor udaljene opreme</p></div><span className="badge">0.9.0</span></header>
  {me.isPending?<section role="status">Provjeravam sesiju…</section>:me.isError?<section role="alert">{me.error.message}<button onClick={()=>void me.refetch()}>Pokušaj ponovno</button></section>:!me.data?<Login done={completeLogin}/>:
- <><section className="toolbar"><div><strong>{me.data.user.email}</strong><p className="hint">{active?roles[active.role]:'Nema članstva'}</p></div><div><label htmlFor="tenant">Organizacija</label><select id="tenant" value={active?.tenant_id??''} onChange={e=>{void client.cancelQueries({queryKey:['tenant']});client.removeQueries({queryKey:['tenant']});setTenant(e.target.value);}}>{me.data.memberships.map(m=><option key={m.tenant_id} value={m.tenant_id}>{m.name}</option>)}</select></div><button className="secondary" onClick={async()=>{setError('');try{await api('/api/v1/auth/logout',post({},me.data!.user.csrf_token));refresh();}catch(e){setError((e as Error).message);}}}>Odjava</button>{error&&<p role="alert">{error}</p>}</section>
- {active?<Board key={active.tenant_id} member={active} csrf={me.data.user.csrf_token}/>:<section>Nema članstava. Administrator treba dodijeliti organizaciju.</section>}</>}
- <footer>Marivect 0.8.1 · Nadzor udaljene opreme</footer></main>;
+ <>{active?<Board key={active.tenant_id} member={active} csrf={me.data.user.csrf_token} account={account}/>:account}</>}
+ <footer>Marivect 0.9.0 · Nadzor udaljene opreme</footer></main>;
 }
 createRoot(document.getElementById('root')!).render(<React.StrictMode><QueryClientProvider client={client}><App/></QueryClientProvider></React.StrictMode>);

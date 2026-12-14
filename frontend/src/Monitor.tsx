@@ -7,7 +7,7 @@ import 'leaflet/dist/leaflet.css'
 import './datalog.css'
 import './monitor.css'
 import {AlarmPanel,type Feed} from './Alarms'
-import {BellRing} from 'lucide-react'
+import {BellRing,Menu as MenuIcon,X,ChevronDown,UserRound,ArrowUpRight,Building2} from 'lucide-react'
 
 type Device={id:string;name:string;site:string|null;model:string|null;last:string|null;period:number|null;state:keyof typeof states;lat:number|null;lon:number|null}
 type Channel={alarm_priority:number;digital:boolean;key:string;label:string|null;unit:string;value:number|null;observed_at:string|null;received_at:string|null}
@@ -92,16 +92,37 @@ function MetricCard({
 
 
 export type Page='alarms'|'overview'|'objects'|'compare'|'map'|'sites'|'devices'|'catalog'
-export function Menu({page,go,viewer,count}:{count:number;page:Page;go:(p:Page)=>void;viewer:boolean}){
+export function Menu({page,go,viewer,count,org,account}:{org:string;account:React.ReactNode;count:number;page:Page;go:(p:Page)=>void;viewer:boolean}){
  const [dark,setDark]=useState(()=>localStorage.getItem('mv-theme')==='dark')
  useEffect(()=>{document.documentElement.dataset.theme=dark?'dark':'light';localStorage.setItem('mv-theme',dark?'dark':'light')},[dark])
  const items=[['overview','Pregled',LayoutDashboard],['alarms','Alarmi',BellRing],['objects','Objekti',Radio],['compare','Usporedi',GitCompare],['map','Karta',MapIcon],['devices','Uređaji',Settings],['sites','Lokacije',MapPin],['catalog','Mjerni parametri',SlidersHorizontal]] as const
- return <nav className="mvNav"><div className="mvLogo"><LighthouseIcon size={30}/>Marivect</div>{items.slice(0,viewer?5:8).map(([id,name,Icon])=><button key={id} className={page===id?'active':''} onClick={()=>go(id)}><Icon size={18}/>{name}{id==='alarms'&&count>0&&<span className="navCount">{count}</span>}</button>)}<button className="theme" onClick={()=>setDark(!dark)}>{dark?<Sun size={18}/>:<Moon size={18}/>}{dark?'Svijetla':'Tamna'} tema</button></nav>
+ const [popup,setPopup]=useState('')
+ const bar=useRef<HTMLDivElement>(null)
+ useEffect(()=>{
+   function outside(e:PointerEvent){if(!bar.current?.contains(e.target as Node))setPopup('')}
+   function escape(e:KeyboardEvent){if(e.key==='Escape')setPopup('')}
+   document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape)
+   return ()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape)}
+ },[])
+ const jump=(id:Page)=>{setPopup('');go(id)}
+ const toggle=(s:string)=>setPopup(popup===s?'':s)
+ return <div ref={bar} className="topDeck">
+ <button className="brand" onClick={()=>jump('overview')}><LighthouseIcon size={28}/>Marivect</button>
+ <nav id="mainMenu" className={'deckLinks '+(popup==='menu'?'expanded':'')} aria-label="Glavni izbornik">
+ {items.slice(0,viewer?5:8).map(([id,name,Icon])=><button key={id} aria-current={page===id?'page':undefined} onClick={()=>jump(id)}><Icon size={17}/>{name}{id==='alarms'&&count>0&&<span className="navCount">{count}</span>}</button>)}
+ </nav>
+ <div className="deckTools">
+ <button aria-label={dark?'Svijetla tema':'Tamna tema'} title={dark?'Svijetla tema':'Tamna tema'} onClick={()=>{setDark(!dark);setPopup('')}}>{dark?<Sun size={18}/>:<Moon size={18}/>}</button>
+ <button className="userButton" aria-label="Račun i organizacija" aria-expanded={popup==='account'} onClick={()=>toggle('account')}><UserRound size={17}/><span>{org}</span><ChevronDown size={14}/></button>
+ <button className="burger" aria-controls="mainMenu" aria-expanded={popup==='menu'} aria-label="Izbornik" onClick={()=>toggle('menu')}>{popup==='menu'?<X size={21}/>:<MenuIcon size={21}/>}</button>
+ </div>{popup==='account'&&account}
+ </div>
 }
 function Badge({d}:{d:Device}){return <span className="mvBadge" style={{color:colors[d.state]}}><i/>{states[d.state]}</span>}
 export function Monitor(p:Props&{feed:Feed;page:Page;go:(page:Page)=>void;selected:string;select:(id:string)=>void;filter:string;setFilter:(f:string)=>void;location:string;setLocation:(v:string)=>void}){
  const {tenant,page,go,selected,select,filter,setFilter,location,setLocation}=p
  const q=useQuery({queryKey:['tenant',tenant,'monitor'],queryFn:({signal})=>p.request<{devices:Device[]}>('/api/v1/tenants/'+tenant+'/monitor',{},signal),refetchInterval:30000})
+ const [siteFilter,setSiteFilter]=useState('')
  const [search,find]=useState(''),[cards,setCards]=useState(false)
  const devices=q.data?.devices??[],active=devices.find(d=>d.id===selected)
  const sites=Array.from(new Set(devices.map(site))).sort((a,b)=>a.localeCompare(b,'hr'))
@@ -118,12 +139,12 @@ export function Monitor(p:Props&{feed:Feed;page:Page;go:(page:Page)=>void;select
  if(q.isPending)return <p>Učitavam objekte…</p>
  if(q.isError)return <p role="alert">{q.error.message} <button onClick={()=>q.refetch()}>Pokušaj ponovno</button></p>
  return <div className="dl">{active?<Detail alarms={panel(false,active.id)} key={active.id} {...p} d={active} back={()=>select('')}/>:page==='overview'?
- <div className="dashboard"><div className="dashboard-header"><div><div className="eyebrow">Nadzor uređaja</div><h1>Operativni pregled</h1><p>Lokacije · {sites.length} · {devices.filter(d=>d.state==='unconfigured').length} bez zadanog intervala</p></div><button className="live-status" onClick={()=>q.refetch()}><span className="live-dot"/>UŽIVO <span className="live-age">{new Date(q.dataUpdatedAt).toLocaleTimeString('hr-HR')}</span><RefreshCw size={13}/></button></div>
- <div className="stat-cards">{stats.map(([f,title,Icon,c])=><button key={f} className="stat-card card" onClick={()=>list(f)}><div className={'stat-icon stat-icon-'+c}><Icon size={21}/></div><div className="stat-copy"><div className="stat-value">{devices.filter(d=>matches(d,f)).length}</div><div className="stat-label">{title}</div></div></button>)}</div>
- {panel()}<div className="attention-panel card"><div className="section-title-row"><h2>Problemi s prijamom · {pending.length}</h2><button className="text-action" onClick={()=>list()}>Svi objekti →</button></div>
- {!devices.length?<div className="pad">Još nema uređaja. {p.manage&&<button className="btn" onClick={()=>p.manage?.('')}>Otvori registar</button>}</div>:!pending.length?<div className="pad">Nema zabilježenih kašnjenja.</div>:pending.slice(0,8).map(d=><button className="attention-row" key={d.id} onClick={()=>open(d)}><span className="attention-dot" style={{background:colors[d.state]}}/><div className="attention-main"><strong>{d.name}</strong><span>{site(d)}</span></div><div className="attention-reason"><strong>Zadnji prijam</strong><span>{date(d.last)}</span></div><Badge d={d}/><ChevronRight size={17}/></button>)}</div>
- <div className="regions-header"><h2>Lokacije</h2><button className="text-action" onClick={()=>go('map')}>Otvori kartu →</button></div>
- <div className="region-grid">{sites.map(s=>{const ds=devices.filter(d=>site(d)===s),ok=ds.filter(d=>d.state==='receiving').length;return <button key={s} className="region-card card" onClick={()=>list('',s)}><div className="line"><strong>{s}</strong><ChevronRight size={16}/></div><div className="region-availability"><span>Redovit prijam</span><strong>{ok} / {ds.length}</strong></div><div className="region-progress"><div className="region-progress-fill" style={{width:100*ok/ds.length+'%',background:'var(--success)'}}/></div><div className="region-signals"><span>Kasni ili zastoj · {ds.filter(late).length}</span><span>Bez podataka · {ds.filter(d=>!d.last).length}</span></div></button>})}</div></div>
+ <div className="dashboard"><div className="dashboard-header"><div><h1>Operativni pregled</h1><p>Lokacije · {sites.length}　 Bez zadanog intervala · {devices.filter(d=>d.state==='unconfigured').length}</p></div><button className="live-status" onClick={()=>q.refetch()}><span className="live-dot"/>Osvježi <span className="live-age">{new Date(q.dataUpdatedAt).toLocaleTimeString('hr-HR')}</span><RefreshCw size={13}/></button></div>
+ <div className="stat-cards">{stats.map(([f,title,Icon,c])=><button key={f} className={"stat-card card kpi-"+(f||"all")} onClick={()=>list(f)}><div className={'stat-icon stat-icon-'+c}><Icon size={21}/></div><div className="stat-copy"><div className="stat-value">{devices.filter(d=>matches(d,f)).length}</div><div className="stat-label">{title}</div></div><ArrowUpRight className="drill" size={16}/><div className="ratio"><i style={{width:(100*devices.filter(d=>matches(d,f)).length/Math.max(1,devices.length))+'%'}}/></div></button>)}</div>
+ <div className="dispatch">{panel()}<div className="attention-panel card"><div className="section-title-row"><h2>Problemi s prijamom · {pending.length}</h2><button className="text-action" onClick={()=>list()}>Svi objekti →</button></div>
+ {!devices.length?<div className="pad">Još nema uređaja. {p.manage&&<button className="btn" onClick={()=>p.manage?.('')}>Otvori registar</button>}</div>:!pending.length?<div className="pad">Nema zabilježenih kašnjenja.</div>:pending.map(d=><button className="attention-row" key={d.id} onClick={()=>open(d)}><span className="attention-dot" style={{background:colors[d.state]}}/><div className="attention-main"><strong>{d.name}</strong><span>{site(d)}</span></div><div className="attention-reason"><strong>Zadnji prijam</strong><span>{date(d.last)}</span></div><Badge d={d}/><ChevronRight size={17}/></button>)}</div>
+ </div><div className="regions-header"><h2>Lokacije</h2><input aria-label="Filtriraj lokacije" type="search" value={siteFilter} onChange={e=>setSiteFilter(e.target.value)} placeholder="Pronađi lokaciju…"/><button className="text-action" onClick={()=>go('map')}>Otvori kartu →</button></div>
+ <div className="region-grid">{siteFilter&&!sites.some(s=>s.toLowerCase().includes(siteFilter.toLowerCase()))&&<p>Nema rezultata.</p>}{sites.filter(s=>s.toLowerCase().includes(siteFilter.toLowerCase())).map(s=>{const ds=devices.filter(d=>site(d)===s),alarms=ds.reduce((n,d)=>n+(alarmCount.get(d.id)??0),0),ok=ds.filter(d=>d.state==='receiving').length;return <button key={s} className="region-card card" onClick={()=>list('',s)}><div className="line"><MapPin size={16}/><strong>{s}</strong>{alarms>0&&<span className="navCount"><BellRing size={12}/> {alarms}</span>}<ChevronRight size={16}/></div><div className="region-availability"><span>Redovit prijam</span><strong>{ok} / {ds.length}</strong></div><div className="region-progress"><div className="region-progress-fill" style={{width:100*ok/ds.length+'%',background:'var(--success)'}}/></div><div className="region-signals"><span>Kasni ili zastoj · {ds.filter(late).length}</span><span>Bez podataka · {ds.filter(d=>!d.last).length}</span></div></button>})}</div></div>
  :page==='map'?<SiteMap alarms={alarmCount} devices={devices} open={open}/>:page==='compare'?<Compare {...p} devices={devices}/>:
  <div className="objects-page"><div className="page-header"><h2>Objekti · {visible.length}</h2><div className="filter-tabs">{[List,LayoutGrid].map((Icon,i)=><button key={i} title={i?'Kartice':'Popis'} className={'filter-tab '+(cards===!!i?'active':'')} onClick={()=>setCards(!!i)}><Icon size={17}/></button>)}</div></div>
  <div className="objects-filters"><div className="filter-search"><Search size={16} className="filter-search-icon"/><input type="search" placeholder="Naziv, model ili lokacija…" value={search} onChange={e=>find(e.target.value)}/></div>
@@ -163,7 +184,7 @@ function Detail(p:Props&{alarms:React.ReactNode;d:Device;back:()=>void}){
  {q.isPending?<p>Učitavam mjerenja…</p>:q.isError?<p role="alert">{q.error.message}</p>:!channels.length?<p>Nema povezanih kanala.</p>:<>
  {tab==='Pregled'&&<><div className="line"><span>Očekivani interval · {d.period?d.period+' s':'nije zadan'}</span><button className="btn" onClick={()=>q.refetch()}><RefreshCw size={14}/> Osvježi</button></div>
  {digital.length>0&&<div><h3>Digitalna stanja · {digital.filter(c=>c.value===1).length} aktivno</h3><div className="metrics-grid">{digital.map(c=><div key={c.key} className={'card bit '+(c.value==null?'unknown':!c.alarm_priority?'signal':c.value===1?'on':'off')}><strong>{channelName(c)}</strong><div><i/>{c.value==null?'Nema podatka':c.value===1?'1 · Aktivno':'0 · Neaktivno'}</div><time>{date(c.observed_at)}</time></div>)}</div></div>}
- {Array.from(groups).map(([name,ch])=><div key={name}><h3>{name}</h3><div className="metrics-grid">{ch.map(c=>{const Icon=/^m?v$/i.test(c.unit)?Battery:/^m?a$/i.test(c.unit)?Zap:/°c/i.test(c.unit)?Thermometer:Activity;return <button className="metricLink" key={c.key} onClick={()=>{setFocus(c.key);setTab('Grafovi')}}><MetricCard icon={<Icon size={19}/>} label={channelName(c)} value={c.value} unit={c.unit}/><time>{date(c.observed_at)}</time></button>})}</div></div>)}</>}
+ {Array.from(groups).map(([name,ch])=><div key={name}><h3>{name}</h3><div className="metrics-grid">{ch.map(c=>{const Icon=/^m?v$/i.test(c.unit)?Battery:/^m?a$/i.test(c.unit)?Zap:/°c/i.test(c.unit)?Thermometer:Activity;return <button className="metricLink" key={c.key} onClick={()=>{setFocus(c.key);setTab('Grafovi')}}><MetricCard icon={<Icon size={19}/>} label={channelName(c)} value={c.value} unit={c.unit}/><time>{date(c.observed_at)}</time><ChartIcon className="metricAction" size={16}/></button>})}</div></div>)}</>}
  {tab!=='Pregled'&&<Analysis {...p} devices={[d]} choices={[tab==='Tablica'?channels:analog]} table={tab==='Tablica'} focus={focus}/>}</>}
  </div>
 }
