@@ -1,106 +1,291 @@
-# Marivect — 0.6.0
+# Marivect 0.6.0
 
-Platforma za nadzor udaljene opreme. Rust/Axum, PostgreSQL, React/TypeScript, Docker Compose. Sučelje na hrvatskom.
+Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
 
-## 0.6.0 — Nadzor uređaja
+**Prva instalacija na novom računalu** — slijedi korake 1–7 redom. Primjer koristi Ubuntu Server 24.04 LTS, Bash i pristup s drugog računala u lokalnoj mreži. Instalacija kreira praznu bazu bez demo uređaja i korisnika.
 
-Nakon prijave otvara se Nadzor. Uloga viewer ima samo pregled mjerenja u sučelju. Administrator i operater zadržavaju navigaciju. Odaberi uređaj po nazivu ili lokaciji, zatim mjerni kanal i razdoblje od 1 h do 30 dana. Graf, tablica i statistika koriste do 5.000 najnovijih zapisa u odabranom razdoblju po vremenu mjerenja. Vremena su lokalna za preglednik. Zadnje vrijednosti osvježavaju se svakih 15 s, povijest i statusi svakih 30 s.
+**Postojeća instalacija** — za ažuriranje prijeđi na [Nadogradnju](#nadogradnja). Ako seliš postojeće podatke na drugi server, sačuvaj bazu i izvorni `.env`. Nova instalacija sama ne prenosi podatke.
 
-Status prijama koristi vrijeme primitka i očekivani interval iz Komunikacije. Kašnjenje počinje nakon jednog intervala, zastoj nakon tri. Ako interval nije zadan, prikazuje se zasebna oznaka. Nadogradnja s 0.5.5 ne zahtijeva promjene baze ni .env.
+## 1. Pripremi Ubuntu
 
-## Čista instalacija (bez demo podataka i Python skripti)
+Potreban je korisnik sa sudo ovlastima, pristup repozitoriju i internet za preuzimanje paketa, Docker slika i ovisnosti. Rust, Node.js, Nginx i PostgreSQL pokreću se kroz Docker. Za instalaciju i rad nisu potrebne Python skripte.
 
-Na Linux serveru s Docker Compose v2 i OpenSSL:
+Na čistom sustavu instaliraj pakete iz Ubuntu repozitorija.
 
-```sh
-umask 077
-# Samo ako .env još ne postoji:
-test ! -e .env && (
-  printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 32)"
-  printf 'APP_DB_PASSWORD=%s\n' "$(openssl rand -hex 32)"
-  printf 'MARIVECT_KEY=%s\n' "$(openssl rand -hex 32)"
-  printf 'HTTP_PORT=8097\n'
-  printf 'APP_ORIGIN=http://localhost:8097\n'
-) > .env
+```bash
+sudo apt update
+sudo apt install -y git curl openssl ca-certificates docker.io docker-compose-v2
+sudo systemctl enable --now docker
+sudo docker version
+sudo docker compose version
 ```
 
-U .env postavi APP_ORIGIN na stvarnu adresu servera, npr. http://192.168.50.19:8097. adrese dataloggera unose se u GUI bez allowliste u .env. Ne mijenjaj postojeće DB lozinke. Primjer IP adrese je ilustrativan.
+Ako Docker s Compose v2 već radi, preskoči instalaciju paketa za Docker. Sve naredbe u nastavku koriste `sudo docker compose`.
 
-```sh
-docker compose up -d --build
+Provjeri IP adresu servera i je li port 8097 slobodan.
+
+```bash
+ip -br -4 addr
+sudo ss -ltn 'sport = :8097'
 ```
 
-Kreiraj stvarnu organizaciju i administratora (bez seeda):
+Odaberi adresu mrežnog sučelja preko kojeg pristupaš serveru, primjerice `192.168.50.19`. Ako je port zauzet, u koraku 3 odaberi drugi, npr. 8098.
 
-```sh
-read -r -s -p 'Lozinka administratora (min 12 znakova): ' ADMIN_PASSWORD
-echo
-printf '%s\n' "$ADMIN_PASSWORD" | docker compose --profile tools run --rm -T \
-  -e BOOTSTRAP_ORGANIZATION='Moja organizacija' \
-  -e BOOTSTRAP_EMAIL='admin@example.com' bootstrap
-unset ADMIN_PASSWORD
+## 2. Preuzmi projekt
+
+```bash
+mkdir -p ~/development
+cd ~/development
+git clone --branch master https://github.com/aperisic85/marivect.git
+cd marivect
+ls compose.yaml
 ```
 
-Zamijeni naziv organizacije i e-mail. Naredba je za Bash; ako treba, dodaj sudo ispred docker. Za dodatnog korisnika postojeće organizacije koristi BOOTSTRAP_TENANT_ID (UUID iz ispisa bootstrap alata) umjesto BOOTSTRAP_ORGANIZATION. Nema javne registracije ni početne zadane lozinke.
+Za privatni repozitorij koristi GitHub račun s pristupom i token za HTTPS ili kloniraj preko već postavljenog SSH ključa. Sve daljnje naredbe izvršavaj iz direktorija `~/development/marivect`.
 
-Otvori adresu APP_ORIGIN u pregledniku. U izborniku Lokacije kreiraj lokaciju, u Uređaji dodaj datalogger, zatim u detaljima uredi proizvođača/model i lokaciju. Mjerni kanali mogu se dodati naknadno. U kartici Komunikacija postavi Campbell profil i tablice. PUSH token je potreban samo za PUSH.
+## 3. Kreiraj .env
 
-## 0.5.5 — Campbell PULL
+Prije kopiranja naredbi zamijeni adresu u `HOST` stvarnim IP-om ili DNS nazivom servera. Unesi samo naziv ili IP. Za preglednik na samom serveru možeš koristiti `localhost`.
 
-1. U odjeljku Uređaji → Detalji → Komunikacija odaberi Postavi vezu ili Uredi profil. Unesi IP ili DNS s portom, npr. sample.ddns.net:8010. Pomak je lokalno vrijeme dataloggera minus UTC u minutama. Timeout je 1–30 s.
-2. Ako uređaj traži HTTP Basic, uključi autentikaciju, unesi korisničko ime i po potrebi lozinku. Testiraj vezu provjerava BrowseSymbols bez spremanja. Otkrij tablice prikazuje popis.
-3. Označi tablice, postavi interval i početni broj zapisa, pa odaberi Spremi i nastavi s kanalima. Klikni Učitaj parametre. Dodaj brojčane kanale i uključi Automatski PULL. Spremi promjene.
-4. Uz svaku tablicu provjeri broj povezanih kanala i vrijeme posljednjeg uspješnog dohvata. Profil se osvježava svakih 15 sekundi. U slučaju greške provjeri vezu, mapirana imena, jedinice i brojčane vrijednosti.
+```bash
+HOST=192.168.50.19
+PORT=8097
 
-Migracija 0011 uklanja staru referencu i ostavlja PULL isključen za postojeće profile. Podatke za test iz 0.5.4 treba jednom ponovno unijeti. API i worker koriste isti MARIVECT_KEY (64 heksadecimalna znaka). Obavezno sačuvaj ključ odvojeno od baze i ne generiraj novi pri nadogradnjama. Ako je varijabla u .env prazna, popuni je rezultatom naredbe openssl rand -hex 32. Korisničko ime i lozinka šifrirani su AES-256-GCM uz vezivanje za organizaciju, uređaj i adresu. Pri promjeni adrese ponovno unesi podatke. Isključivanje autentikacije i spremanje briše ih. Za web sučelje koristi HTTPS na reverse proxyju i odgovarajući APP_ORIGIN.
-
-GUI i worker koriste izolirani campbell-discovery i samo javne IPv4 adrese (uključujući DNS/DDNS). HTTP prema uređaju nije šifriran. Ne šalji vjerodajnice preko nepouzdane mreže. Za privatne adrese ostaje lokalni CLI.
-
-Worker obrađuje samo odabrane tablice s mapiranim kanalima. Prvi dohvat koristi most-recent, a zatim since-record od sljedećeg broja zapisa. Potreban je zapis s poljem no. Broj zapisa i mjerenja spremaju se u istoj transakciji. Neispravna jedinica ili nenumerički podatak prekida cijeli paket. Reset brojača dataloggera ne detektira se automatski. Prije promjene fizičkog uređaja provjeri mapiranja. Uklanjanje tablice briše veze s kanalima i poziciju dohvata, a povijesna mjerenja ostaju.
-
-### CLI dijagnostika
-
-Profil se sprema u PostgreSQL (do 32 tablice, interval, početni broj zapisa, UTC pomak). Automatski PULL se uključuje za svaki uređaj zasebno. Stvarni read-only dohvat i otkrivanje tablica mogu se provjeriti bez simulatora:
-
-```sh
-docker compose --profile tools run --rm campbell-probe 192.168.10.20:80 --browse
-docker compose --profile tools run --rm campbell-probe 192.168.10.20:80 Measurements_10min
+(
+  set -eu
+  umask 077
+  if [ -e .env ]; then
+    echo 'Datoteka .env već postoji. Ostaje nepromijenjena.'
+    exit 1
+  fi
+  DB_SECRET=$(openssl rand -hex 32)
+  APP_SECRET=$(openssl rand -hex 32)
+  KEY=$(openssl rand -hex 32)
+  set -C
+  printf '%s\n' \
+    "POSTGRES_PASSWORD=$DB_SECRET" \
+    "APP_DB_PASSWORD=$APP_SECRET" \
+    "MARIVECT_KEY=$KEY" \
+    "HTTP_PORT=$PORT" \
+    "APP_ORIGIN=http://$HOST:$PORT" > .env
+)
+grep -E '^(HTTP_PORT|APP_ORIGIN)=' .env
+sudo docker compose config --quiet
 ```
 
-Upiši stvarni endpoint i naziv tablice. Opcionalni CAMPBELL_USERNAME i CAMPBELL_PASSWORD u .env služe samo dijagnostici. Basic HTTP nije šifriran; koristi izoliranu mrežu/VPN i read-only račun. Probe ne sprema mjerenja. API prosljeđuje GUI dijagnostiku izoliranom Campbell servisu; ne kontaktira uređaje izravno.
+Ako provjera prijavi grešku, ispravi je prije pokretanja. Za ručnu izmjenu koristi `nano .env`.
 
-## Nadogradnja postojeće instalacije
+| Varijabla | Svrha |
+| --- | --- |
+| `POSTGRES_PASSWORD` | Lozinka korisnika baze koji izvršava migracije |
+| `APP_DB_PASSWORD` | Lozinka kojom se API i worker spajaju na PostgreSQL |
+| `MARIVECT_KEY` | Ključ za šifriranje Campbell vjerodajnica, 64 heksadecimalna znaka |
+| `HTTP_PORT` | Port web sučelja na serveru |
+| `APP_ORIGIN` | Točna adresa iz preglednika, s protokolom i portom, bez završne kose crte i putanje |
 
-```sh
+**Sačuvaj .env u sigurnosnoj kopiji.** Ne šalji ga u Git. Nakon inicijalizacije baze nemoj ponovno generirati lozinke. Promjena datoteke sama ne mijenja lozinke u PostgreSQL-u. Bez izvornog ključa spremljene Campbell vjerodajnice neće se moći dešifrirati.
+
+Adresa dataloggera, primjerice `sample.ddns.net:8010`, unosi se kasnije kroz web sučelje. U `APP_ORIGIN` ide adresa Marivecta.
+
+## 4. Izgradi i pokreni aplikaciju
+
+```bash
+sudo docker compose up -d --build
+sudo docker compose ps -a
+```
+
+Prva izgradnja može potrajati zbog preuzimanja ovisnosti i kompilacije Rusta. Migracije se izvršavaju automatski.
+
+| Servis | Očekivano stanje |
+| --- | --- |
+| db | Running, healthy |
+| migrate | Exited (0) nakon uspješne migracije |
+| api | Running, healthy |
+| worker | Running |
+| campbell-discovery | Running |
+| frontend | Running |
+
+Provjeri dostupnost API-ja kroz frontend. Ako koristiš drugi port, naredba ga čita iz datoteke.
+
+```bash
+PORT=$(sed -n 's/^HTTP_PORT=//p' .env)
+curl -fsS "http://127.0.0.1:$PORT/health/ready" && echo
+```
+
+Ako provjera ne prođe, pogledaj [Rješavanje problema](#rješavanje-problema). Nastavi kad su baza i API spremni.
+
+## 5. Kreiraj organizaciju i prvog administratora
+
+Nema zadanog računa. Pokreni cijeli blok u Bashu. Upiši naziv organizacije, svoju e-mail adresu i lozinku od najmanje 12 znakova. Lozinka se ne prikazuje dok tipkaš.
+
+```bash
+(
+  set -e
+  sudo -v
+  read -r -p 'Naziv nove organizacije: ' ORG
+  read -r -p 'E-mail administratora: ' EMAIL
+  read -r -s -p 'Lozinka administratora: ' PASS
+  echo
+  read -r -s -p 'Ponovi lozinku: ' CONFIRM
+  echo
+  [ "$PASS" = "$CONFIRM" ] || { echo 'Lozinke se razlikuju.'; exit 1; }
+  printf '%s\n' "$PASS" | sudo docker compose --profile tools run --rm -T \
+    -e BOOTSTRAP_ORGANIZATION="$ORG" \
+    -e BOOTSTRAP_EMAIL="$EMAIL" \
+    -e BOOTSTRAP_ROLE=tenant_admin bootstrap
+)
+```
+
+Na kraju se ispisuje poruka oblika `User ... has role tenant_admin in tenant ...`. **Spremi UUID organizacije** koji slijedi iza riječi `tenant`. Trebat će ti za dodavanje drugih korisnika.
+
+## 6. Prijavi se i dodaj prvi uređaj
+
+Otvori adresu koju ispisuje sljedeća naredba.
+
+```bash
+sed -n 's/^APP_ORIGIN=//p' .env
+```
+
+Za primjer iz koraka 3 otvori `http://192.168.50.19:8097`. Prijavi se e-mailom i lozinkom iz koraka 5. Prazan popis uređaja nakon prve prijave je očekivan.
+
+1. U **Lokacije** dodaj lokaciju, primjerice Split.
+2. U **Uređaji → Dodaj uređaj** upiši naziv, primjerice Bova 01. Za Campbell PULL možeš ostaviti popis senzora prazan.
+3. Spremi uređaj. Ako koristiš PUSH, odmah sačuvaj prikazani servisni token. Za PULL ga možeš zatvoriti.
+4. Otvori **Uređaji → Detalji → Podaci uređaja**, dodijeli lokaciju, upiši proizvođača i model te spremi.
+
+## 7. Poveži Campbell CR300 ili CR310
+
+U detaljima uređaja otvori **Komunikacija → Postavi vezu**. Za već spremljeni profil odaberi **Uredi profil**.
+
+| Polje | Primjer ili uputa |
+| --- | --- |
+| IP / DNS naziv i port | `sample.ddns.net:8010`, bez http:// i putanje |
+| HTTP autentikacija | Uključi samo ako je uređaj zahtijeva |
+| Korisničko ime | `anonymous` ako je tako postavljeno na uređaju |
+| Lozinka | Može ostati prazna ako to dopušta uređaj |
+| UTC pomak | 0 za UTC, 60 za UTC+1, 120 za UTC+2 |
+| Timeout | 30 s, dopušteno 1–30 s |
+
+Pomak se primjenjuje na zapise bez oznake vremenske zone. Nema automatskog prebacivanja ljetnog i zimskog vremena.
+
+1. Klikni **Testiraj vezu**, zatim **Otkrij tablice**.
+2. Označi željene tablice. Za tablicu s desetominutnim zapisima postavi interval 600 s. Početni broj zapisa određuje koliko će posljednjih redaka prvi dohvat zatražiti.
+3. Označi **Uključi tablicu u PULL** i klikni **Spremi i nastavi s kanalima**.
+4. Za svaku tablicu klikni **Učitaj parametre**. Označi brojčana polja i klikni **Dodaj odabrane mjerne kanale**.
+5. Uključi **Automatski PULL** i klikni **Spremi profil**.
+6. U odjeljku **Komunikacija** zasebno postavi očekivani interval prijama. On određuje status uređaja na pregledu. Interval tablice određuje raspored dohvata.
+7. Provjeri stanje tablice i zadnji uspješan dohvat. Zatim otvori **Nadzor**, odaberi uređaj i klikni mjerni kanal za graf ili tablicu.
+
+Worker dohvaća samo odabrane tablice s povezanim kanalima. Prvi dohvat koristi `most-recent`, a sljedeći `since-record`. Potrebno je polje `no` s brojem zapisa. Promjena jedinice ili nenumerička vrijednost prekida spremanje paketa. Reset brojača dataloggera ne detektira se automatski. Uklanjanje tablice briše mapiranja i poziciju dohvata, a postojeća mjerenja ostaju.
+
+**Mrežna ograničenja** — web test i automatski PULL dopuštaju samo javne IPv4 adrese ili DNS nazive koji na njih upućuju. Za adresu unutar LAN-a dostupna je lokalna dijagnostika iz naredbenog retka. Ona ne sprema mjerenja i ne omogućuje automatski PULL za privatnu adresu.
+
+```bash
+sudo docker compose --profile tools run --rm campbell-probe 192.168.10.20:80 --browse
+sudo docker compose --profile tools run --rm campbell-probe 192.168.10.20:80 Measurements_10min
+```
+
+Zamijeni adresu i naziv tablice stvarnim vrijednostima. Opcionalne varijable `CAMPBELL_USERNAME` i `CAMPBELL_PASSWORD` u .env koristi samo CLI dijagnostika.
+
+Web profil sprema korisničko ime i lozinku šifrirano u PostgreSQL-u pomoću AES-256-GCM. Promjena odredišta zahtijeva ponovni unos. Isključivanje autentikacije i spremanje briše podatke. HTTP Basic ne šifrira promet do uređaja. Koristi pouzdanu mrežu ili zaštićeni tunel i račun s pravima samo za čitanje.
+
+## Dodavanje korisnika za pregled
+
+Za korisnika koji treba samo gledati podatke odaberi ulogu `viewer`. Ako nemaš UUID organizacije, dohvati ga na serveru.
+
+```bash
+sudo docker compose exec db psql -U marivect_migrator -d marivect \
+  -c 'SELECT id, name FROM tenants ORDER BY name;'
+```
+
+Pokreni blok i upiši UUID postojeće organizacije. Za drugu ulogu promijeni vrijednost `BOOTSTRAP_ROLE` u `operator` ili `tenant_admin`.
+
+```bash
+(
+  set -e
+  sudo -v
+  read -r -p 'UUID organizacije: ' TENANT
+  read -r -p 'E-mail korisnika: ' EMAIL
+  read -r -s -p 'Lozinka korisnika (najmanje 12 znakova): ' PASS
+  echo
+  printf '%s\n' "$PASS" | sudo docker compose --profile tools run --rm -T \
+    -e BOOTSTRAP_TENANT_ID="$TENANT" \
+    -e BOOTSTRAP_EMAIL="$EMAIL" \
+    -e BOOTSTRAP_ROLE=viewer bootstrap
+)
+```
+
+Ako korisnik već postoji, alat zahtijeva njegovu postojeću lozinku i ažurira ulogu za odabranu organizaciju. Za novu organizaciju koristi korak 5.
+
+## Pregled mjerenja
+
+Nadzor prikazuje posljednje vrijednosti svakih 15 s, a statuse i povijest osvježava svakih 30 s. Graf i tablica prikazuju do 5.000 najnovijih zapisa odabranog kanala za 1 h, 6 h, 24 h, 7 ili 30 dana. Minimum, prosjek i maksimum računaju se za prikazane zapise. Vrijeme se prikazuje u vremenskoj zoni preglednika.
+
+Status koristi vrijeme prijama na serveru. Nakon jednog očekivanog intervala prikazuje se kašnjenje, a nakon tri zastoj. Uređaji bez zapisa i uređaji kojima nije zadan interval imaju zasebne oznake.
+
+## Sigurnosna kopija
+
+Prije nadogradnje spremi kopiju baze i .env izvan direktorija projekta. Sljedeći blok zapisuje obje datoteke u novi direktorij u korisničkoj mapi.
+
+```bash
+(
+  set -eu
+  umask 077
+  DEST="$HOME/marivect-backups/$(date +%Y%m%d-%H%M%S)"
+  mkdir -p "$DEST"
+  cp .env "$DEST/.env"
+  sudo docker compose exec -T db pg_dump -U marivect_migrator -d marivect -Fc > "$DEST/marivect.dump"
+  sudo docker compose exec -T db pg_restore --list < "$DEST/marivect.dump" > /dev/null
+  echo "Kopija spremljena u $DEST"
+)
+```
+
+Prenesi kopiju na zaštićeno mjesto izvan servera. Popis sadržaja arhive provjerava čitljivost zaglavlja. Potpunu obnovu provjeri na odvojenoj testnoj bazi.
+
+## Nadogradnja
+
+```bash
+cd ~/development/marivect
 git pull --ff-only origin master
-# Postojeća instalacija s popunjenim .env
+```
+
+Samo za instalacije prije 0.5.5 kojima nedostaje `MARIVECT_KEY` dodaj ključ jednom. Ako ključ već postoji, zadrži ga.
+
+```bash
 grep -q '^MARIVECT_KEY=' .env || printf '\nMARIVECT_KEY=%s\n' "$(openssl rand -hex 32)" >> .env
 chmod 600 .env
-docker compose up -d --build
+sudo docker compose config --quiet
+sudo docker compose up -d --build
+sudo docker compose ps -a
 ```
 
-Sačuvaj postojeću .env i backup baze. Migracija 0009 proširuje polje endpoint do 259 znakova. Postojeće demo organizacije i mjerenja se **ne brišu automatski**. Kreiraj novu stvarnu organizaciju bootstrap naredbom i koristi njezin račun. Za potpuno zasebnu praznu bazu koristi novi Compose project i slobodan port, ne briši postojeći volume. Ne pokreći down -v na bazi koju želiš sačuvati.
+Pri prijelazu s 0.5.4 ponovno unesi Campbell vjerodajnice i uključi PULL. Prijelaz s 0.5.5 na 0.6.0 ne zahtijeva novu migraciju ni izmjene .env.
 
-## Funkcionalnosti
+## Rješavanje problema
 
-- Prijava, organizacije, uloge administrator/operater/pregled, izolacija tenanta.
-- Pregled, lokacije, registar uređaja, detalji s karticama mjerenja, podaci, kanali i komunikacija.
-- Katalog parametara, konfigurabilni brojčani kanali, PUSH i mapped PUSH, deduplikacija i zadnje vrijednosti.
-- Campbell konfiguracija, automatski PULL i CLI dijagnostika. Povijesni grafovi, alarmi i ChirpStack slijede.
-- Legacy scheduler simulator više nije dostupan kroz GUI/API i worker ga ne izvršava. Njegova migracija/tablica ostaje radi kompatibilnosti. Demo seed i Python testovi ostaju isključivo za izolirani razvoj/CI, nisu dio instalacije ni korištenja.
+| Simptom | Što provjeriti |
+| --- | --- |
+| Preglednik ne otvara aplikaciju | IP, port, dostupnost s klijenta, pravila mreže i stanje frontenda |
+| Prijava vraća 403 ili grešku adrese | Usporedi APP_ORIGIN i adresu preglednika. Nakon izmjene pokreni `sudo docker compose up -d` |
+| Prijava ne prolazi | Provjeri je li bootstrap uspješno završio i koristiš li e-mail administratora |
+| `organization already exists` | Za postojeću organizaciju koristi UUID umjesto naziva |
+| `password authentication failed` | Provjeri odgovaraju li lozinke u .env postojećoj bazi. Vrati izvornu datoteku ako je zamijenjena |
+| `migrate` ima izlazni kod različit od 0 | Pregledaj logove migracije i baze |
+| Test veze ne prolazi | Provjeri DNS, javnu IPv4 adresu, port, HTTP pristup i vjerodajnice |
+| Test uspijeva, ali nema mjerenja | Provjeri PULL, odabir tablice, broj povezanih kanala, jedinice, brojeve zapisa i log workera |
+| Vrijednost postoji, graf je prazan | Provjeri sat uređaja, UTC pomak i odabrano razdoblje |
 
-## Operacije i sigurnost
-
-Port 8097, pristup preko LAN-a; samo frontend ima host port. APP_ORIGIN mora točno odgovarati adresi preglednika. HTTP je za pouzdanu mrežu; produkcija zahtijeva TLS, sigurne cookies i kontrolu izlazne mreže. Tenant RLS, Argon2id, server-side sesije i CSRF. Backup/restore prije produkcije. Ne commitati .env.
-
-```sh
-docker compose ps
-docker compose logs -f api worker
-docker compose --profile tools run --build --rm checks
+```bash
+sudo docker compose ps -a
+sudo docker compose logs --tail=100 db migrate
+sudo docker compose logs --tail=100 api frontend
+sudo docker compose logs -f --tail=100 worker campbell-discovery
 ```
 
-CI koristi odvojene testne podatke, ne stvarne uređaje. Detalji starijih implementacija: docs/REGISTRY_0.3.md, docs/COMMUNICATION_0.4.md, docs/STATUS.md i docs/openapi.yaml.
+Praćenje logova prekida se s Ctrl+C. Za privremeno zaustavljanje koristi `sudo docker compose stop`, a za ponovno pokretanje `sudo docker compose up -d`. **Naredba `docker compose down -v` uklanja i volumen baze s podacima.**
 
-## 0.5.1 — prijava
+## Mreža i produkcija
 
-Frontend nakon login zahtjeva izravno provjerava /api/v1/auth/me i učitava potvrđenu sesiju. Neispravan e-mail, prazna lozinka, greška zahtjeva ili nedostupna sesija prikazuju poruku na obrascu. Nema promjena baze, autentikacijskih pravila ili portova. Ako se prijava ne izvrši, provjeri APP_ORIGIN, dopuštenje kolačića i logove api/frontend.
+Compose objavljuje frontend na svim mrežnim sučeljima servera. Baza i API nemaju zasebne objavljene portove. Primjer instalacije koristi HTTP u pouzdanoj lokalnoj mreži. Ograniči pristup portu na ovlaštene klijente. Za produkciju postavi HTTPS preko reverse proxyja, prilagodi APP_ORIGIN vanjskoj adresi i u compose.yaml promijeni COOKIE_SECURE na `"true"`. Ograniči izravni pristup HTTP portu i provjeri pravila izlaznog prometa.
+
+Backend koristi Rust i Axum, baza je PostgreSQL 17, a frontend React i TypeScript. Razvojne i CI provjere odvojene su od instalacije. Za stvarne uređaje ne pokreći demo seed.
