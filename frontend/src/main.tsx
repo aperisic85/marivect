@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import './style.css';
-import {Monitor} from './Monitor';
+import {Monitor,Menu,type Page} from './Monitor';
 const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
 type Member={tenant_id:string;name:string;role:'tenant_admin'|'operator'|'viewer'};
 type Me={user:{email:string;csrf_token:string};memberships:Member[]};
@@ -787,17 +787,17 @@ function CampbellPanel({
 }
 function Board({member,csrf}:{member:Member;csrf:string}){
  const tenant=member.tenant_id,admin=member.role==='tenant_admin';
- const [page,setPage]=useState<'overview'|'sites'|'devices'|'catalog'>('overview'),[selected,setSelected]=useState(''),[adding,setAdding]=useState(false),[tab,setTab]=useState<'values'|'settings'|'channels'|'communication'>('values');
+ const [page,setPage]=useState<Page>('overview'),[selected,setSelected]=useState(''),[adding,setAdding]=useState(false),[tab,setTab]=useState<'values'|'settings'|'channels'|'communication'>('values');
  const q=useQuery<{devices:Device[];limit:number}>({enabled:member.role!=='viewer',queryKey:['tenant',tenant,'devices'],queryFn:({signal})=>api('/api/v1/tenants/'+tenant+'/devices',{},signal),refetchInterval:30000});
  const sq=useQuery<{sites:Site[]}>({enabled:member.role!=='viewer',queryKey:['tenant',tenant,'sites'],queryFn:({signal})=>api('/api/v1/tenants/'+tenant+'/sites',{},signal)});
  const cq=useQuery<Catalog>({enabled:member.role!=='viewer',queryKey:['tenant',tenant,'catalog'],queryFn:({signal})=>api('/api/v1/tenants/'+tenant+'/catalog',{},signal)});
  const device=q.data?.devices.find(d=>d.id===selected);
  const openDevice=(id:string)=>{setSelected(id);setTab('values');setPage('devices');setAdding(false);};
- if(member.role==='viewer')return <Monitor tenant={tenant} request={api}/>;
- const nav=[['overview','Nadzor'],['sites','Lokacije'],['devices','Uređaji'],['catalog','Mjerni parametri']] as const;
- return <><nav className="navigation" aria-label="Glavni izbornik">{nav.map(([id,label])=><button key={id} className={page===id?'active':''} onClick={()=>{setPage(id);setSelected('');setAdding(false);}}>{label}</button>)}</nav>
+ const [detail,select]=useState(''),[filter,setFilter]=useState(''),[location,setLocation]=useState('');
+ const go=(next:Page)=>{setPage(next);setSelected('');select('');setAdding(false);setFilter('');setLocation('');window.scrollTo(0,0)};
+ return <><Menu page={page} go={go} viewer={member.role==='viewer'}/>
+ {['overview','objects','compare','map'].includes(page)?<Monitor tenant={tenant} request={api} page={page} go={go} selected={detail} select={select} filter={filter} setFilter={setFilter} location={location} setLocation={setLocation} manage={admin?id=>{openDevice(id);setTab('settings')}:undefined}/>:<>
  {[q,sq,cq].filter(x=>x.isError).map((x,i)=><p key={i} role="alert">{x.error?.message}</p>)}
- {page==='overview'&&<Monitor tenant={tenant} request={api} manage={id=>{openDevice(id);setTab('settings')}}/>}
  {page==='sites'&&sq.data&&<Sites tenant={tenant} csrf={csrf} admin={admin} sites={sq.data.sites}/>}
  {page==='catalog'&&cq.data&&<CatalogPanel tenant={tenant} csrf={csrf} admin={admin} catalog={cq.data}/>}
  {page==='devices'&&!device&&<><section><div className="section-title"><h2>Registar uređaja</h2>{admin&&<button onClick={()=>setAdding(!adding)}>{adding?'Zatvori':'+ Dodaj uređaj'}</button>}</div>{q.isPending&&<p>Učitavam uređaje…</p>}{q.data?.devices.length===0&&<p>Nema registriranih uređaja.</p>}<div className="table-scroll"><table><thead><tr><th>Naziv</th><th>Proizvođač / model</th><th>Lokacija</th><th></th></tr></thead><tbody>{q.data?.devices.map(d=><tr key={d.id}><td>{d.name}</td><td>{[d.manufacturer,d.model].filter(Boolean).join(' / ')||'—'}</td><td>{sq.data?.sites.find(s=>s.id===d.site_id)?.name??'—'}</td><td><button className="secondary" onClick={()=>openDevice(d.id)}>Detalji</button></td></tr>)}</tbody></table></div></section>{adding&&admin&&<Create tenant={tenant} csrf={csrf} done={()=>void client.invalidateQueries({queryKey:['tenant',tenant,'devices']})}/>}</>}
@@ -806,7 +806,7 @@ function Board({member,csrf}:{member:Member;csrf:string}){
  {tab==='settings'&&sq.data&&<DeviceMetadata key={device.id} tenant={tenant} csrf={csrf} device={device} sites={sq.data.sites} admin={admin}/>}
  {tab==='channels'&&cq.data&&<Channels key={device.id} tenant={tenant} csrf={csrf} device={device} admin={admin} catalog={cq.data}/>}
  {tab==='communication'&&<><CampbellPanel key={'campbell-'+device.id} tenant={tenant} device={device} csrf={csrf} admin={admin}/><CommunicationPanel key={'communication-'+device.id} tenant={tenant} device={device} csrf={csrf} admin={admin}/></>}</>}
- </>;
+ </>} </>;
 }
 function App(){
  const [tenant,setTenant]=useState(''),[error,setError]=useState('');
@@ -822,10 +822,10 @@ function App(){
   client.removeQueries({queryKey:['tenant']});setTenant('');client.setQueryData(['me'],data);
  }
  function refresh(){client.removeQueries({queryKey:['tenant']});client.setQueryData(['me'],null);setTenant('');void client.invalidateQueries({queryKey:['me']});}
- return <main><header><div className="mark">M</div><div><h1>Marivect</h1><p>Nadzor udaljene opreme</p></div><span className="badge">0.6.1</span></header>
+ return <main className={active?"signed":""}><header><div className="mark">M</div><div><h1>Marivect</h1><p>Nadzor udaljene opreme</p></div><span className="badge">0.7.0</span></header>
  {me.isPending?<section role="status">Provjeravam sesiju…</section>:me.isError?<section role="alert">{me.error.message}<button onClick={()=>void me.refetch()}>Pokušaj ponovno</button></section>:!me.data?<Login done={completeLogin}/>:
  <><section className="toolbar"><div><strong>{me.data.user.email}</strong><p className="hint">{active?roles[active.role]:'Nema članstva'}</p></div><div><label htmlFor="tenant">Organizacija</label><select id="tenant" value={active?.tenant_id??''} onChange={e=>{void client.cancelQueries({queryKey:['tenant']});client.removeQueries({queryKey:['tenant']});setTenant(e.target.value);}}>{me.data.memberships.map(m=><option key={m.tenant_id} value={m.tenant_id}>{m.name}</option>)}</select></div><button className="secondary" onClick={async()=>{setError('');try{await api('/api/v1/auth/logout',post({},me.data!.user.csrf_token));refresh();}catch(e){setError((e as Error).message);}}}>Odjava</button>{error&&<p role="alert">{error}</p>}</section>
  {active?<Board key={active.tenant_id} member={active} csrf={me.data.user.csrf_token}/>:<section>Nema članstava. Administrator treba dodijeliti organizaciju.</section>}</>}
- <footer>Marivect · Nadzor udaljene opreme</footer></main>;
+ <footer>Marivect 0.7.0 · Nadzor udaljene opreme</footer></main>;
 }
 createRoot(document.getElementById('root')!).render(<React.StrictMode><QueryClientProvider client={client}><App/></QueryClientProvider></React.StrictMode>);

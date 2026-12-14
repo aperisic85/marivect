@@ -1,494 +1,209 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import "./monitor.css";
+import React,{useEffect,useRef,useState} from 'react'
+import {useQuery,useQueries} from '@tanstack/react-query'
+import {LayoutDashboard,Radio,MapPin,GitCompare,Map as MapIcon,Settings,Sun,Moon,AlertTriangle,WifiOff,Wifi,ChevronRight,ArrowLeft,Search,LayoutGrid,List,Activity,TrendingUp,TrendingDown,Download,RefreshCw,Thermometer,Zap,Battery,Clock,LineChart as ChartIcon,Table2,SlidersHorizontal} from 'lucide-react'
+import {LineChart,Line,ResponsiveContainer,Tooltip,CartesianGrid,XAxis,YAxis,Legend,Brush} from 'recharts'
+import * as L from 'leaflet'
+import 'leaflet/dist/leaflet.css'
+import './datalog.css'
+import './monitor.css'
 
-const states = {
-  receiving: "Redovit prijam",
-  delayed: "Kasni",
-  stale: "Zastoj",
-  never_received: "Bez podataka",
-  unconfigured: "Interval nije zadan",
-};
-type Station = {
-  id: string;
-  name: string;
-  site: string | null;
-  model: string | null;
-  period: number | null;
-  last: string | null;
-  state: keyof typeof states;
-};
-type Channel = {
-  key: string;
-  label: string | null;
-  unit: string;
-  value: number | null;
-  observed_at: string | null;
-  received_at: string | null;
-};
-type Point = [string, number];
-type Props = {
-  tenant: string;
-  request: <T>(
-    path: string,
-    options?: RequestInit,
-    signal?: AbortSignal,
-  ) => Promise<T>;
-  manage?: (id: string) => void;
-};
-const number = (n: number) =>
-  n.toLocaleString("hr-HR", { maximumSignificantDigits: 7 });
-const date = (s: string | null) =>
-  s
-    ? new Date(s).toLocaleString("hr-HR", {
-        day: "2-digit",
-        month: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-      })
-    : "—";
-const label = (c: Channel) => c.label || c.key.replaceAll("_", " ");
-export function Monitor({ tenant, request, manage }: Props) {
-  const [id, select] = useState(""),
-    [search, setSearch] = useState(""),
-    [filter, setFilter] = useState("all");
-  const base = "/api/v1/tenants/" + tenant;
-  const query = useQuery({
-    queryKey: ["tenant", tenant, "monitor"],
-    queryFn: ({ signal }) =>
-      request<{ devices: Station[] }>(base + "/monitor", {}, signal),
-    refetchInterval: 30000,
-  });
-  const devices = query.data?.devices ?? [];
-  const attention = (d: Station) =>
-    d.state === "delayed" || d.state === "stale";
-  const matches = (d: Station, f: string) =>
-    f === "all" || (f === "late" ? attention(d) : d.state === f);
-  const visible = devices.filter(
-    (d) =>
-      matches(d, filter) &&
-      [d.name, d.site, d.model]
-        .join(" ")
-        .toLocaleLowerCase("hr")
-        .includes(search.trim().toLocaleLowerCase("hr")),
-  );
-  const active =
-    visible.find((d) => d.id === id) ??
-    visible.find((d) => d.last) ??
-    visible[0];
+type Device={id:string;name:string;site:string|null;model:string|null;last:string|null;period:number|null;state:keyof typeof states;lat:number|null;lon:number|null}
+type Channel={key:string;label:string|null;unit:string;value:number|null;observed_at:string|null;received_at:string|null}
+type Series={rows:[string,Record<string,number>][];limited:boolean}
+type RequestFn=<T>(path:string,options?:RequestInit,signal?:AbortSignal)=>Promise<T>
+type Props={tenant:string;request:RequestFn;manage?:(id:string)=>void}
+const states={receiving:'Redovit prijam',delayed:'Kasni',stale:'Zastoj',never_received:'Bez podataka',unconfigured:'Bez intervala'}
+const colors={receiving:'#16a478',delayed:'#d98c16',stale:'#e45955',never_received:'#8794a5',unconfigured:'#7186c0'}
+const palette=['#1898c5','#ee9639','#26af84','#9a7ce7','#de647e','#4e79cb']
+const fmt=(n:number)=>n.toLocaleString('hr-HR',{maximumSignificantDigits:7})
+const date=(t:string|number|null)=>t==null?'—':new Date(t).toLocaleString('hr-HR')
+const channelName=(c:Channel)=>c.label||c.key
+const site=(d:Device)=>d.site||'Bez lokacije'
+const late=(d:Device)=>d.state==='stale'||d.state==='delayed'
+const base=(tenant:string,id:string)=>'/api/v1/tenants/'+tenant+'/devices/'+id
+const latest=(p:Props,id:string)=>({queryKey:['tenant',p.tenant,'device',id],queryFn:({signal}:{signal:AbortSignal})=>p.request<{measurements:Channel[]}>(base(p.tenant,id)+'/latest',{},signal),refetchInterval:15000})
+function LighthouseIcon({ size = 24 }: { size?: number }) {
   return (
-    <div className="monitor">
-      <div className="monitorTitle">
-        <h1>Nadzor uređaja</h1>
-        <span>
-          {query.isFetching
-            ? "Osvježavam…"
-            : query.data
-              ? "Osvježeno " +
-                new Date(query.dataUpdatedAt).toLocaleTimeString("hr-HR")
-              : ""}
-        </span>
-      </div>
-      {query.isError && (
-        <p role="alert">
-          {query.error.message}{" "}
-          <button onClick={() => query.refetch()}>Pokušaj ponovno</button>
-        </p>
-      )}
-      {query.data && (
-        <>
-          <div className="totals">
-            {[
-              ["all", "Svi uređaji"],
-              ["receiving", "Redovit prijam"],
-              ["late", "Kašnjenje ili zastoj"],
-              ["never_received", "Bez podataka"],
-              ["unconfigured", "Bez intervala"],
-            ].map(([key, title]) => (
-              <button
-                key={key}
-                className={key}
-                aria-pressed={key === filter}
-                onClick={() => setFilter(key === filter ? "all" : key)}
-              >
-                <i />
-                {title}
-                <strong>{devices.filter((d) => matches(d, key)).length}</strong>
-              </button>
-            ))}
-          </div>
-          {devices.length === 0 ? (
-            <section>
-              Još nema uređaja.{" "}
-              {manage && (
-                <button onClick={() => manage("")}>Otvori registar</button>
-              )}
-            </section>
-          ) : (
-            <div className="workspace">
-              <aside>
-                <input
-                  type="search"
-                  aria-label="Pretraži uređaje i lokacije"
-                  placeholder="Uređaj ili lokacija…"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-                <div className="stations">
-                  {visible.map((d) => (
-                    <button
-                      key={d.id}
-                      aria-pressed={active?.id === d.id}
-                      onClick={() => select(d.id)}
-                    >
-                      <strong>{d.name}</strong>
-                      <span>{d.site || d.model || "Bez lokacije"}</span>
-                      <em className={d.state}>
-                        <i />
-                        {states[d.state]}
-                      </em>
-                    </button>
-                  ))}
-                </div>
-                {!visible.length && (
-                  <p>
-                    Nema rezultata.{" "}
-                    <button
-                      onClick={() => {
-                        setFilter("all");
-                        setSearch("");
-                      }}
-                    >
-                      Ukloni filtre
-                    </button>
-                  </p>
-                )}
-              </aside>
-              {active && (
-                <StationView
-                  key={active.id}
-                  station={active}
-                  tenant={tenant}
-                  request={request}
-                  manage={manage}
-                />
-              )}
-            </div>
-          )}
-        </>
-      )}
-    </div>
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <line x1="12" y1="1" x2="12" y2="3" />
+      <line x1="8.5" y1="1.8" x2="9.5" y2="3.6" />
+      <line x1="15.5" y1="1.8" x2="14.5" y2="3.6" />
+      <rect x="9" y="4" width="6" height="3" rx="0.5" />
+      <path d="M10 7 L8.5 19 L15.5 19 L14 7" />
+      <line x1="9.1" y1="12" x2="14.9" y2="12" />
+      <rect x="7" y="19" width="10" height="2" rx="0.5" />
+      <path d="M3 22.5 Q5 21.5 7 22.5 Q9 23.5 11 22.5 Q13 21.5 15 22.5 Q17 23.5 19 22.5 Q21 21.5 23 22.5" />
+    </svg>
   );
 }
-function StationView({
-  station: d,
-  tenant,
-  request,
-  manage,
-}: Props & { station: Station }) {
-  const [key, setKey] = useState(""),
-    [hours, setHours] = useState(24),
-    [view, setView] = useState("Graf"),
-    [limit, setLimit] = useState(25);
-  const path = "/api/v1/tenants/" + tenant + "/devices/" + d.id;
-  const latest = useQuery({
-    queryKey: ["tenant", tenant, "device", d.id],
-    queryFn: ({ signal }) =>
-      request<{ measurements: Channel[] }>(path + "/latest", {}, signal),
-    refetchInterval: 15000,
-  });
-  const channels = latest.data?.measurements ?? [];
-  const chosen =
-    channels.find((c) => c.key === key) ??
-    channels.find((c) => c.value != null) ??
-    channels[0];
-  const history = useQuery({
-    queryKey: ["tenant", tenant, "history", d.id, chosen?.key, hours],
-    enabled: !!chosen,
-    queryFn: ({ signal }) =>
-      request<{
-        points: Point[];
-        limited: boolean;
-        start: string;
-        end: string;
-      }>(
-        path +
-          "/history?" +
-          new URLSearchParams({ key: chosen.key, hours: String(hours) }),
-        {},
-        signal,
-      ),
-    refetchInterval: 30000,
-  });
-  const points = history.data?.points ?? [],
-    values = points.map((p) => p[1]);
+function MetricCard({
+  icon,
+  label,
+  value,
+  unit,
+  color,
+  prev,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value?: number | null;
+  unit?: string;
+  color?: string;
+  prev?: number | null;
+}) {
+  let trend: 'up' | 'down' | null = null;
+  if (value != null && prev != null) {
+    const threshold = Math.max(Math.abs(prev), 0.01) * 0.02; // 2% relative threshold
+    if (value - prev > threshold) trend = 'up';
+    else if (prev - value > threshold) trend = 'down';
+  }
+
   return (
-    <div className="stationView">
-      <div className="stationHead">
-        <div>
-          <div className="place">
-            {[d.site, d.model].filter(Boolean).join(" · ") || "Udaljeni uređaj"}
-          </div>
-          <h2>{d.name}</h2>
-          <em className={d.state}>
-            <i />
-            {states[d.state]}
-          </em>
-        </div>
-        <div>
-          Zadnji prijam<strong>{date(d.last)}</strong>
-          {d.period && <span>Očekivano svakih {d.period} s</span>}
-        </div>
-        {manage && (
-          <button onClick={() => manage(d.id)}>Postavke uređaja</button>
+    <div className="metric-card card">
+      <div className="metric-icon" style={{ color: color || 'var(--accent)' }}>{icon}</div>
+      <div className="metric-label">{label}</div>
+      <div className="metric-value">
+        {value != null ? (
+          <>
+            <span>{fmt(value)}</span>
+            {unit && <span className="metric-unit">{unit}</span>}
+            {trend === 'up' && <TrendingUp size={13} style={{ color: 'var(--success)', marginLeft: 3 }} />}
+            {trend === 'down' && <TrendingDown size={13} style={{ color: 'var(--danger)', marginLeft: 3 }} />}
+          </>
+        ) : (
+          <span className="metric-na">—</span>
         )}
       </div>
-      <div className="monitorTitle">
-        <h3>Zadnja mjerenja</h3>
-        <span>Osvježavanje svakih 15 s</span>
-      </div>
-      {latest.isPending && <p>Učitavam mjerenja…</p>}
-      {latest.isError && <p role="alert">{latest.error.message}</p>}
-      {latest.data && !chosen && (
-        <section>Nema povezanih mjernih kanala.</section>
-      )}
-      <div className="channels">
-        {channels.map((c) => (
-          <button
-            key={c.key}
-            aria-pressed={chosen?.key === c.key}
-            onClick={() => {
-              setKey(c.key);
-              setLimit(25);
-            }}
-          >
-            <span>{label(c)}</span>
-            <strong>
-              {c.value == null ? "—" : number(c.value)} <small>{c.unit}</small>
-            </strong>
-            <time>
-              {c.observed_at ? date(c.observed_at) : "Još nema mjerenja"}
-            </time>
-          </button>
-        ))}
-      </div>
-      {chosen && (
-        <section className="trend">
-          <div className="monitorTitle">
-            <h3>
-              {label(chosen)} {chosen.unit && " · " + chosen.unit}
-            </h3>
-            <div className="switch">
-              {[1, 6, 24, 168, 720].map((h) => (
-                <button
-                  key={h}
-                  aria-pressed={hours === h}
-                  onClick={() => {
-                    setHours(h);
-                    setLimit(25);
-                  }}
-                >
-                  {h < 25 ? h + " h" : h / 24 + " d"}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="monitorTitle">
-            <div className="switch">
-              {["Graf", "Tablica"].map((v) => (
-                <button
-                  key={v}
-                  aria-pressed={v === view}
-                  onClick={() => setView(v)}
-                >
-                  {v}
-                </button>
-              ))}
-            </div>
-            <span>
-              {points.length} zapisa ·{" "}
-              {Intl.DateTimeFormat().resolvedOptions().timeZone}
-            </span>
-          </div>
-          {history.isFetching && !history.data && <p>Učitavam povijest…</p>}
-          {history.isError && <p role="alert">{history.error.message}</p>}
-          {history.data?.limited && (
-            <p role="status">
-              Prikazano je zadnjih 5.000 zapisa. Za više detalja skrati
-              razdoblje.
-            </p>
-          )}
-          {history.data &&
-            (!points.length ? (
-              <p className="empty">Nema mjerenja u odabranom razdoblju.</p>
-            ) : (
-              <>
-                {view === "Graf" ? (
-                  <Plot
-                    key={chosen.key + ":" + hours}
-                    {...history.data}
-                    unit={chosen.unit}
-                  />
-                ) : (
-                  <>
-                    <div className="table-scroll">
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>Vrijeme mjerenja</th>
-                            <th>Vrijednost</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {points
-                            .slice(-limit)
-                            .reverse()
-                            .map(([t, v], i) => (
-                              <tr key={i}>
-                                <td>{new Date(t).toLocaleString("hr-HR")}</td>
-                                <td>
-                                  {number(v)} {chosen.unit}
-                                </td>
-                              </tr>
-                            ))}
-                        </tbody>
-                      </table>
-                    </div>
-                    {points.length > limit && (
-                      <button
-                        className="secondary"
-                        onClick={() => setLimit(limit + 50)}
-                      >
-                        Prikaži još
-                      </button>
-                    )}
-                  </>
-                )}
-                <div className="stats">
-                  {[
-                    ["Minimum", Math.min(...values)],
-                    [
-                      "Prosjek",
-                      values.reduce((a, b) => a + b, 0) / values.length,
-                    ],
-                    ["Maksimum", Math.max(...values)],
-                  ].map(([name, value]) => (
-                    <div key={name}>
-                      {name}
-                      <strong>
-                        {number(Number(value))} {chosen.unit}
-                      </strong>
-                    </div>
-                  ))}
-                </div>
-              </>
-            ))}
-        </section>
-      )}
     </div>
   );
 }
-function Plot({
-  points,
-  start,
-  end,
-  unit,
-  limited,
-}: {
-  points: Point[];
-  start: string;
-  end: string;
-  unit: string;
-  limited: boolean;
-}) {
-  const [cursor, setCursor] = useState<number | null>(null);
-  const times = points.map((p) => Date.parse(p[0])),
-    vs = points.map((p) => p[1]);
-  const left = limited ? times[0] : Date.parse(start),
-    right = Date.parse(end);
-  const lo = Math.min(...vs),
-    hi = Math.max(...vs),
-    pad = (hi - lo) * 0.1 || Math.abs(hi) * 0.02 || 1;
-  const x = (i: number) =>
-      (100 * (times[i] - left)) / Math.max(1, right - left),
-    y = (i: number) => (100 * (hi + pad - vs[i])) / (hi - lo + 2 * pad);
-  const idx =
-    cursor == null ? points.length - 1 : Math.min(cursor, points.length - 1);
-  const pos = points.map((_, i) => x(i) + "," + y(i)).join(" ");
-  return (
-    <>
-      <div className="readout">
-        {date(points[idx][0])}{" "}
-        <strong>
-          {number(vs[idx])} {unit}
-        </strong>
-      </div>
-      <div
-        className="plot"
-        onPointerLeave={() => setCursor(null)}
-        onPointerMove={(e) => {
-          const r = e.currentTarget.getBoundingClientRect(),
-            at = ((e.clientX - r.left) * 100) / r.width;
-          setCursor(
-            times.reduce(
-              (best, _, i) =>
-                Math.abs(x(i) - at) < Math.abs(x(best) - at) ? i : best,
-              0,
-            ),
-          );
-        }}
-      >
-        {[0, 1, 2, 3, 4].map((n) => (
-          <div className="rule" key={n} style={{ top: n * 25 + "%" }}>
-            <span>
-              {Number(
-                (hi + pad - (n * (hi - lo + 2 * pad)) / 4).toPrecision(5),
-              ).toLocaleString("hr-HR", { maximumSignificantDigits: 5 })}
-            </span>
-          </div>
-        ))}
-        <svg
-          viewBox="0 0 100 100"
-          preserveAspectRatio="none"
-          role="img"
-          aria-label={"Trend mjerenja u " + unit}
-        >
-          <defs>
-            <linearGradient id="sea" x1="0" x2="0" y1="0" y2="1">
-              <stop stopColor="#0d9986" stopOpacity=".24" />
-              <stop offset="1" stopColor="#0d9986" stopOpacity=".02" />
-            </linearGradient>
-          </defs>
-          <polygon
-            points={x(0) + ",100 " + pos + " " + x(points.length - 1) + ",100"}
-            fill="url(#sea)"
-          />
-          <polyline
-            points={pos}
-            fill="none"
-            stroke="#068175"
-            strokeWidth="2.4"
-            vectorEffect="non-scaling-stroke"
-            strokeLinejoin="round"
-          />
-        </svg>
-        <div className="guide" style={{ left: x(idx) + "%" }}>
-          <i style={{ top: y(idx) + "%" }} />
-        </div>
-      </div>
-      <div className="scale">
-        {[0, 0.5, 1].map((n) => (
-          <span key={n}>
-            {new Date(left + n * (right - left)).toLocaleString(
-              "hr-HR",
-              right - left > 86400000
-                ? { day: "numeric", month: "short" }
-                : { hour: "2-digit", minute: "2-digit" },
-            )}
-          </span>
-        ))}
-      </div>
-    </>
-  );
+
+
+export type Page='overview'|'objects'|'compare'|'map'|'sites'|'devices'|'catalog'
+export function Menu({page,go,viewer}:{page:Page;go:(p:Page)=>void;viewer:boolean}){
+ const [dark,setDark]=useState(()=>localStorage.getItem('mv-theme')==='dark')
+ useEffect(()=>{document.documentElement.dataset.theme=dark?'dark':'light';localStorage.setItem('mv-theme',dark?'dark':'light')},[dark])
+ const items=[['overview','Pregled',LayoutDashboard],['objects','Objekti',Radio],['compare','Usporedi',GitCompare],['map','Karta',MapIcon],['devices','Uređaji',Settings],['sites','Lokacije',MapPin],['catalog','Mjerni parametri',SlidersHorizontal]] as const
+ return <nav className="mvNav"><div className="mvLogo"><LighthouseIcon size={30}/>Marivect</div>{items.slice(0,viewer?4:7).map(([id,name,Icon])=><button key={id} className={page===id?'active':''} onClick={()=>go(id)}><Icon size={18}/>{name}</button>)}<button className="theme" onClick={()=>setDark(!dark)}>{dark?<Sun size={18}/>:<Moon size={18}/>}{dark?'Svijetla':'Tamna'} tema</button></nav>
+}
+function Badge({d}:{d:Device}){return <span className="mvBadge" style={{color:colors[d.state]}}><i/>{states[d.state]}</span>}
+export function Monitor(p:Props&{page:Page;go:(page:Page)=>void;selected:string;select:(id:string)=>void;filter:string;setFilter:(f:string)=>void;location:string;setLocation:(v:string)=>void}){
+ const {tenant,page,go,selected,select,filter,setFilter,location,setLocation}=p
+ const q=useQuery({queryKey:['tenant',tenant,'monitor'],queryFn:({signal})=>p.request<{devices:Device[]}>('/api/v1/tenants/'+tenant+'/monitor',{},signal),refetchInterval:30000})
+ const [search,find]=useState(''),[cards,setCards]=useState(false)
+ const devices=q.data?.devices??[],active=devices.find(d=>d.id===selected)
+ const sites=Array.from(new Set(devices.map(site))).sort((a,b)=>a.localeCompare(b,'hr'))
+ const matches=(d:Device,f:string)=>!f||(f==='late'?late(d):d.state===f)
+ const visible=devices.filter(d=>matches(d,filter)&&(!location||site(d)===location)&&[d.name,d.model,d.site].join(' ').toLowerCase().includes(search.trim().toLowerCase()))
+ function list(f='',s=''){go('objects');setFilter(f);setLocation(s);find('')}
+ function open(d:Device){select(d.id);window.scrollTo(0,0)}
+ const pending=devices.filter(d=>late(d)||!d.last).sort((a,b)=>Number(late(b))-Number(late(a)))
+ const stats=[['','Objekata',Radio,'blue'],['receiving','Redovit prijam',Wifi,'blue'],['late','Kasni ili zastoj',AlertTriangle,'red'],['never_received','Bez podataka',WifiOff,'slate']] as const
+ if(q.isPending)return <p>Učitavam objekte…</p>
+ if(q.isError)return <p role="alert">{q.error.message} <button onClick={()=>q.refetch()}>Pokušaj ponovno</button></p>
+ return <div className="dl">{active?<Detail key={active.id} {...p} d={active} back={()=>select('')}/>:page==='overview'?
+ <div className="dashboard"><div className="dashboard-header"><div><div className="eyebrow">Nadzor uređaja</div><h1>Operativni pregled</h1><p>Lokacije i grupe · {sites.length} · {devices.filter(d=>d.state==='unconfigured').length} bez zadanog intervala</p></div><button className="live-status" onClick={()=>q.refetch()}><span className="live-dot"/>UŽIVO <span className="live-age">{new Date(q.dataUpdatedAt).toLocaleTimeString('hr-HR')}</span><RefreshCw size={13}/></button></div>
+ <div className="stat-cards">{stats.map(([f,title,Icon,c])=><button key={f} className="stat-card card" onClick={()=>list(f)}><div className={'stat-icon stat-icon-'+c}><Icon size={21}/></div><div className="stat-copy"><div className="stat-value">{devices.filter(d=>matches(d,f)).length}</div><div className="stat-label">{title}</div></div></button>)}</div>
+ <div className="attention-panel card"><div className="section-title-row"><h2>Zahtijeva pažnju · {pending.length}</h2><button className="text-action" onClick={()=>list()}>Svi objekti →</button></div>
+ {!devices.length?<div className="pad">Još nema uređaja. {p.manage&&<button className="btn" onClick={()=>p.manage?.('')}>Otvori registar</button>}</div>:!pending.length?<div className="pad">Nema zabilježenih kašnjenja.</div>:pending.slice(0,8).map(d=><button className="attention-row" key={d.id} onClick={()=>open(d)}><span className="attention-dot" style={{background:colors[d.state]}}/><div className="attention-main"><strong>{d.name}</strong><span>{site(d)}</span></div><div className="attention-reason"><strong>Zadnji prijam</strong><span>{date(d.last)}</span></div><Badge d={d}/><ChevronRight size={17}/></button>)}</div>
+ <div className="regions-header"><h2>Lokacije</h2><button className="text-action" onClick={()=>go('map')}>Otvori kartu →</button></div>
+ <div className="region-grid">{sites.map(s=>{const ds=devices.filter(d=>site(d)===s),ok=ds.filter(d=>d.state==='receiving').length;return <button key={s} className="region-card card" onClick={()=>list('',s)}><div className="line"><strong>{s}</strong><ChevronRight size={16}/></div><div className="region-availability"><span>Redovit prijam</span><strong>{ok} / {ds.length}</strong></div><div className="region-progress"><div className="region-progress-fill" style={{width:100*ok/ds.length+'%',background:'var(--success)'}}/></div><div className="region-signals"><span>Kasni ili zastoj · {ds.filter(late).length}</span><span>Bez podataka · {ds.filter(d=>!d.last).length}</span></div></button>})}</div></div>
+ :page==='map'?<SiteMap devices={devices} open={open}/>:page==='compare'?<Compare {...p} devices={devices}/>:
+ <div className="objects-page"><div className="page-header"><h2>Objekti · {visible.length}</h2><div className="filter-tabs">{[List,LayoutGrid].map((Icon,i)=><button key={i} title={i?'Kartice':'Popis'} className={'filter-tab '+(cards===!!i?'active':'')} onClick={()=>setCards(!!i)}><Icon size={17}/></button>)}</div></div>
+ <div className="objects-filters"><div className="filter-search"><Search size={16} className="filter-search-icon"/><input type="search" placeholder="Naziv, model ili lokacija…" value={search} onChange={e=>find(e.target.value)}/></div>
+ <select aria-label="Lokacija" value={location} onChange={e=>setLocation(e.target.value)}><option value="">Sve lokacije</option>{sites.map(s=><option key={s}>{s}</option>)}</select>
+ <select aria-label="Prijam" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">Svi statusi</option><option value="late">Kasni ili zastoj</option>{Object.entries(states).map(([v,title])=><option key={v} value={v}>{title}</option>)}</select></div>
+ <div className={cards?'region-grid':'operational-list card'}>{!visible.length&&<div className="pad">Nema rezultata. <button className="btn" onClick={()=>list()}>Očisti filtre</button></div>}{visible.map(d=><button key={d.id} className={cards?'card mvTile':'operational-row'} onClick={()=>open(d)}><span className="status-dot" style={{background:colors[d.state]}}/><div className="operational-main"><div className="operational-name-row"><strong>{d.name}</strong></div><div className="operational-meta"><span><MapPin size={12}/>{site(d)}</span>{d.model}</div></div><div className="operational-health"><strong>Zadnji prijam</strong><span>{date(d.last)}</span></div><div className="operational-status"><Badge d={d}/></div><ChevronRight size={18} className="operational-chevron"/></button>)}</div></div>}</div>
+}
+function SiteMap({devices,open}:{devices:Device[];open:(d:Device)=>void}){
+ const ref=useRef<HTMLDivElement>(null)
+ const located=devices.filter(d=>d.lat!=null&&d.lon!=null)
+ const action=useRef(open);action.current=open
+ const key=JSON.stringify(located.map(d=>[d.id,d.name,d.lat,d.lon,d.state]))
+ useEffect(()=>{if(!ref.current||!located.length)return
+ const map=L.map(ref.current)
+ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map)
+ const groups=new Map<string,Device[]>()
+ for(const d of located){const k=d.lat+','+d.lon;groups.set(k,[...groups.get(k)??[],d])}
+ const bounds=L.latLngBounds([])
+ for(const ds of groups.values()){const d=ds.find(late)??ds[0],pos=L.latLng(d.lat!,d.lon!);bounds.extend(pos)
+ const box=document.createElement('div')
+ for(const item of ds){const b=document.createElement('button');b.textContent=item.name+' →';b.onclick=()=>action.current(item);box.append(b)}
+ L.circleMarker(pos,{radius:9,color:'#fff',weight:2,fillColor:colors[d.state],fillOpacity:1}).addTo(map).bindTooltip(()=>{const el=document.createElement('span');el.textContent=ds.map(v=>v.name).join(', ');return el}).bindPopup(box)}
+ map.fitBounds(bounds,{maxZoom:13,padding:[30,30]});return ()=>{map.remove()}
+ },[key])
+ return <><h2>Karta objekata</h2><p>{located.length} od {devices.length} uređaja ima koordinate lokacije.</p>{located.length>0&&<div className="mvMap" ref={ref}/>}</>
+}
+function Detail(p:Props&{d:Device;back:()=>void}){
+ const {d,back}=p
+ const q=useQuery(latest(p,d.id))
+ const channels=q.data?.measurements??[]
+ const [tab,setTab]=useState('Pregled'),[focus,setFocus]=useState('')
+ const groups=new Map<string,Channel[]>()
+ for(const c of channels){const title=/^(v|a|ma|mv|w|wh|ah|kw|mah)$/i.test(c.unit)?'Energija':/^(°c|%|hpa|m\/s|mm|°|bar)$/i.test(c.unit)?'Okoliš':'Mjerenja';groups.set(title,[...groups.get(title)??[],c])}
+ return <div className="object-detail"><div className="detail-header"><button className="back-link" onClick={back}><ArrowLeft size={16}/> Natrag</button><div className="line"><div className="detail-name-row"><h2>{d.name}</h2><Badge d={d}/></div>{p.manage&&<button className="btn" onClick={()=>p.manage?.(d.id)}><Settings size={15}/> Postavke</button>}</div><div className="detail-meta"><MapPin size={14}/>{site(d)} · {d.model||'Udaljeni uređaj'} <Clock size={14}/> Zadnji prijam {date(d.last)}</div></div>
+ <div className="detail-tabs">{['Pregled','Grafovi','Tablica'].map((t,i)=>{const Icon=[Activity,ChartIcon,Table2][i];return <button key={t} className={'tab-btn '+(tab===t?'active':'')} onClick={()=>setTab(t)}><Icon size={16}/>{t}</button>})}</div>
+ {q.isPending?<p>Učitavam mjerenja…</p>:q.isError?<p role="alert">{q.error.message}</p>:!channels.length?<p>Nema povezanih kanala.</p>:<>
+ {tab==='Pregled'&&<><div className="line"><span>Očekivani interval · {d.period?d.period+' s':'nije zadan'}</span><button className="btn" onClick={()=>q.refetch()}><RefreshCw size={14}/> Osvježi</button></div>
+ {Array.from(groups).map(([name,ch])=><div key={name}><h3>{name}</h3><div className="metrics-grid">{ch.map(c=>{const Icon=/^m?v$/i.test(c.unit)?Battery:/^m?a$/i.test(c.unit)?Zap:/°c/i.test(c.unit)?Thermometer:Activity;return <button className="metricLink" key={c.key} onClick={()=>{setFocus(c.key);setTab('Grafovi')}}><MetricCard icon={<Icon size={19}/>} label={channelName(c)} value={c.value} unit={c.unit}/><time>{date(c.observed_at)}</time></button>})}</div></div>)}</>}
+ {tab!=='Pregled'&&<Analysis {...p} devices={[d]} choices={[channels]} table={tab==='Tablica'} focus={focus}/>}</>}
+ </div>
+}
+function Compare(p:Props&{devices:Device[]}){
+ const [ids,set]=useState<string[]>([])
+ const devices=ids.flatMap(id=>p.devices.filter(d=>d.id===id))
+ const queries=useQueries({queries:devices.map(d=>latest(p,d.id))})
+ return <><div className="eyebrow">Analiza</div><h2>Usporedi objekte</h2><div className="card pad"><div className="line">{devices.map(d=><button className="btn" key={d.id} onClick={()=>set(ids.filter(id=>id!==d.id))}>{d.name} ×</button>)}{ids.length<4&&<select aria-label="Dodaj objekt" value="" onChange={e=>set([...ids,e.target.value])}><option value="" disabled>Dodaj objekt ({ids.length}/4)</option>{p.devices.filter(d=>!ids.includes(d.id)).map(d=><option key={d.id} value={d.id}>{d.name} · {site(d)}</option>)}</select>}</div></div>
+ {queries.some(q=>q.isError)?<p role="alert">Dohvat kanala nije uspio.</p>:devices.length<2?<p>Odaberi dva do četiri objekta.</p>:queries.every(q=>q.data)?<Analysis key={ids.join()} {...p} devices={devices} choices={queries.map(q=>q.data!.measurements)} table={false} focus=""/>:<p>Učitavam kanale…</p>}</>
+}
+const localInput=(ms:number)=>new Date(ms-new Date(ms).getTimezoneOffset()*60000).toISOString().slice(0,16)
+function Analysis(p:Props&{devices:Device[];choices:Channel[][];table:boolean;focus:string}){
+ const {devices,choices,table,focus}=p,compare=devices.length>1
+ const [hours,setHours]=useState(24),[minutes,setMinutes]=useState(0),[from,setFrom]=useState(()=>localInput(Date.now()-86400000)),[to,setTo]=useState(()=>localInput(Date.now())),[limit,setLimit]=useState(100)
+ const [keys,choose]=useState<string[]>(()=>compare?[]:focus?[focus]:[...choices[0]].sort((a,b)=>Number(a.value==null)-Number(b.value==null)).slice(0,4).map(c=>c.key))
+ const [channel,setChannel]=useState<string[]>([])
+ const common=choices[0].filter(c=>choices.every(list=>list.some(x=>x.unit===c.unit)))
+ const first=common.find(c=>c.key===channel[0])??common[0]
+ const lines=compare?choices.map((list,i)=>list.find(c=>c.unit===first?.unit&&c.key===channel[i])??list.find(c=>c.unit===first?.unit&&channelName(c)===channelName(first))??list.find(c=>c.unit===first?.unit)!).filter(Boolean):choices[0].filter(c=>table||keys.includes(c.key))
+ const valid=hours>0||(Date.parse(to)>Date.parse(from)&&Date.parse(to)-Date.parse(from)<=31*86400000)
+ const results=useQueries({queries:devices.map(d=>({queryKey:['tenant',p.tenant,'series',d.id,hours,minutes,hours?'':from,hours?'':to],enabled:valid,refetchInterval:hours?30000:false as const,queryFn:({signal}:{signal:AbortSignal})=>{
+ const end=hours?Date.now():Date.parse(to),start=hours?end-hours*3600000:Date.parse(from)
+ const params=new URLSearchParams({start:new Date(start).toISOString(),end:new Date(end).toISOString(),minutes:String(minutes)})
+ return p.request<Series>(base(p.tenant,d.id)+'/series?'+params,{},signal)
+ }}))})
+ const merged=new Map<number,Record<string,number>>()
+ results.forEach((q,i)=>q.data?.rows.forEach(([ts,vals])=>{const t=Date.parse(ts),row=merged.get(t)??{t};lines.forEach((c,j)=>{if((!compare||j===i)&&typeof vals[c.key]==='number')row['v'+j]=vals[c.key]});if(Object.keys(row).length>1)merged.set(t,row)}))
+ const rows=Array.from(merged.values()).sort((a,b)=>a.t-b.t)
+ const title=(i:number)=>(compare?devices[i].name+' · ':'')+channelName(lines[i])+(lines[i].unit?' ('+lines[i].unit+')':'')
+ function csv(){
+ const quote=(s:string)=>'"'+(/^[=+@\-\t\r]/.test(s)?"'":'')+s.replaceAll('"','""')+'"'
+ const data=[['Vrijeme UTC',...lines.map((_,i)=>quote(title(i)))].join(';'),...rows.map(r=>[new Date(r.t).toISOString(),...lines.map((_,i)=>String(r['v'+i]??'').replace('.',','))].join(';'))]
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+data.join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download='Marivect-'+new Date(rows[0].t).toISOString().slice(0,10)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+ }
+ if(compare&&!first)return <p>Odabrani objekti nemaju kanale sa zajedničkom mjernom jedinicom.</p>
+ return <div className="analysis">
+ <div className="line"><div className="range-selector">{[6,24,168,720,0].map(h=><button key={h} className={'filter-tab '+(hours===h?'active':'')} onClick={()=>{setHours(h);setLimit(100)}}>{h===0?'Od–do':h>=168?h/24+' d':h+' h'}</button>)}</div>
+ <select aria-label="Rezolucija" value={minutes} onChange={e=>setMinutes(Number(e.target.value))}><option value={0}>Izvorni zapisi</option>{[10,60,1440].map((n,i)=><option key={n} value={n}>Prosjek · {['10 min','1 h','24 h'][i]}</option>)}</select>
+ <button className="btn" disabled={!rows.length||!valid||results.some(r=>r.isError)} onClick={csv}><Download size={15}/> CSV</button></div>
+ {!hours&&<div className="line"><label>Od<input type="datetime-local" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>Do<input type="datetime-local" value={to} onChange={e=>setTo(e.target.value)}/></label></div>}
+ {compare?<div className="line">{choices.map((list,i)=><label key={i}>{devices[i].name}<select value={lines[i]?.key} onChange={e=>{const next=[...channel];next[i]=e.target.value;setChannel(next)}}>{(i?list.filter(c=>c.unit===first.unit):common).map(c=><option key={c.key} value={c.key}>{channelName(c)} · {c.unit}</option>)}</select></label>)}</div>:!table&&<div className="chpick">{choices[0].map(c=><button key={c.key} aria-pressed={keys.includes(c.key)} onClick={()=>choose(keys.includes(c.key)?keys.filter(k=>k!==c.key):[...keys,c.key])}>{channelName(c)} · {c.unit}</button>)}</div>}
+ <p className="hint">{rows.length} zapisa · {Intl.DateTimeFormat().resolvedOptions().timeZone}{minutes>0?' · Prosjeci po UTC intervalima':''}</p>
+ {results.some(q=>q.data?.limited)&&<p>Prikaz i izvoz obuhvaćaju do 5.000 najnovijih vremenskih redaka po uređaju. Skrati razdoblje za više detalja.</p>}
+ {!valid?<p>Odaberi razdoblje do 31 dana s krajem nakon početka.</p>:results.some(q=>q.isError)?<p role="alert">Dohvat povijesti nije uspio.</p>:results.some(q=>q.isPending)?<p>Učitavam povijest…</p>:!lines.length?<p>Odaberi kanal.</p>:!rows.length?<p>Nema mjerenja za odabrano razdoblje.</p>:table?
+ <div className="card measurements-table-card"><div className="table-scroll measurements-table-scroll"><table><thead><tr><th>Vrijeme</th>{lines.map((c,i)=><th key={i} title={c.key}>{title(i)}</th>)}</tr></thead><tbody>{rows.slice(-limit).reverse().map(r=><tr key={r.t}><td>{date(r.t)}</td>{lines.map((_,i)=><td key={i}>{r['v'+i]==null?'—':fmt(r['v'+i])}</td>)}</tr>)}</tbody></table></div>{limit<rows.length&&<button className="btn" onClick={()=>setLimit(limit+100)}>Prikaži još 100</button>}</div>:
+ Array.from(new Set(lines.map(c=>c.unit))).map(unit=><div className="card pad" key={unit}><strong>{unit||'Bez jedinice'}</strong>
+ <ResponsiveContainer width="100%" height={320}><LineChart data={rows} margin={{top:18,right:16,left:0,bottom:0}}><CartesianGrid stroke="var(--border)" strokeDasharray="3 4"/><XAxis dataKey="t" type="number" domain={['dataMin','dataMax']} tickFormatter={v=>new Date(v).toLocaleString('hr-HR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})} minTickGap={44}/><YAxis width={72} domain={['auto','auto']} tickFormatter={fmt}/><Tooltip labelFormatter={v=>date(Number(v))} contentStyle={{background:'var(--bg2)',border:'1px solid var(--border)'}}/><Legend/><Brush dataKey="t" height={20} tickFormatter={date} fill="var(--bg2)" stroke="var(--text2)"/>
+ {lines.map((c,i)=>c.unit===unit&&<Line key={i} dataKey={'v'+i} name={title(i)} stroke={palette[i%6]} strokeWidth={2} dot={rows.length<25} connectNulls isAnimationActive={false}/>)}</LineChart></ResponsiveContainer>
+ {lines.map((c,i)=>{if(c.unit!==unit)return null;const v=rows.map(r=>r['v'+i]).filter(Number.isFinite);return <div className="summary" key={i}><strong>{title(i)}</strong>{v.length?<><span>Min {fmt(Math.min(...v))}</span><span>Prosjek {fmt(v.reduce((a,b)=>a+b,0)/v.length)}</span><span>Maks {fmt(Math.max(...v))}</span></>:'Bez podataka'}</div>})}</div>)}
+ </div>
 }

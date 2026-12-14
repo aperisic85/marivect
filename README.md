@@ -1,4 +1,4 @@
-# Marivect 0.6.1
+# Marivect 0.7.0
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
 
@@ -174,7 +174,7 @@ Pomak se primjenjuje na zapise bez oznake vremenske zone. Nema automatskog preba
 4. Uz svako polje odaberi postojeći kanal iste jedinice, **+ Novi kanal** ili **Preskoči**. Ako postoji jedan slobodan kanal istog naziva ili ključa i jedinice, aplikacija ga predlaže. **Dodaj sve brojčane kao nove** popunjava preostala neodabrana brojčana polja prema zadnjem uzorku. Ako nema uzorka, ručno provjeri tip. Naziv novog kanala možeš promijeniti prije spremanja.
 5. Uključi **Automatski PULL**. Ako ćeš koristiti isti tip uređaja više puta, upiši naziv predloška, npr. CR310 Bova. Klikni **Spremi profil**. Kanal se može povezati samo s jednim Campbell poljem na uređaju. Pri konfliktu se poništava cijelo spremanje.
 6. U odjeljku **Komunikacija** zasebno postavi očekivani interval prijama. On određuje status uređaja na pregledu. Interval tablice određuje raspored dohvata.
-7. Provjeri stanje tablice i zadnji uspješan dohvat. Zatim otvori **Nadzor**, odaberi uređaj i klikni mjerni kanal za graf ili tablicu.
+7. Provjeri stanje tablice i zadnji uspješan dohvat. Zatim otvori **Objekti**, odaberi uređaj i klikni mjerni kanal za graf ili tablicu.
 
 Worker dohvaća samo odabrane tablice s povezanim kanalima. Prvi dohvat koristi `most-recent`, a sljedeći `since-record`. Potrebno je polje `no` s brojem zapisa. Promjena jedinice ili nenumerička vrijednost prekida spremanje paketa. Reset brojača dataloggera ne detektira se automatski. Uklanjanje tablice briše mapiranja i poziciju dohvata, a postojeća mjerenja ostaju.
 
@@ -227,7 +227,16 @@ Ako korisnik već postoji, alat zahtijeva njegovu postojeću lozinku i ažurira 
 
 ## Pregled mjerenja
 
-Nadzor prikazuje posljednje vrijednosti svakih 15 s, a statuse i povijest osvježava svakih 30 s. Graf i tablica prikazuju do 5.000 najnovijih zapisa odabranog kanala za 1 h, 6 h, 24 h, 7 ili 30 dana. Minimum, prosjek i maksimum računaju se za prikazane zapise. Vrijeme se prikazuje u vremenskoj zoni preglednika.
+Od verzije 0.7.0 sučelje za prikaz mjerenja prati raspored aplikacije datalog-all. Podaci se dohvaćaju iz odabrane organizacije. Za prelazak s 0.6.1 pokreni nadogradnju oba dijela aplikacije prema uputama ispod. Nema novih migracija ni promjena u .env.
+
+- **Pregled** prikazuje prijam, objekte koji zahtijevaju pažnju i kartice lokacija. Klik na broj ili lokaciju otvara filtrirani popis.
+- **Objekti** nudi popis ili kartice, pretraživanje i filtre. Otvori objekt za zadnja mjerenja. Klik na karticu kanala vodi na graf. **Uređaji** i dalje služe za administraciju.
+- **Grafovi** omogućuju odabir više kanala. Kanali iste jedinice dijele graf. Donjim klizačem suzi prikaz. Statistika i CSV obuhvaćaju dohvaćeno razdoblje, ne samo uvećani dio.
+- **Tablica** prikazuje sve kanale po vremenu mjerenja, najnovije prvo. Crtica označava da kanal u tom trenutku nema zapis. CSV sadrži do 5.000 zadnjih vremenskih redaka po uređaju, vrijeme u UTC-u, separator točku sa zarezom i decimalni zarez.
+- **Usporedi** prikazuje dva do četiri objekta. Za svaki odaberi usporediv kanal iste jedinice. Provjeri fizičku veličinu i naziv kanala.
+- **Karta** koristi koordinate lokacija. Klikni oznaku pa naziv uređaja. Podloga se dohvaća s OpenStreetMapa pa preglednik treba pristup internetu. Vanjski servis pri otvaranju karte prima zahtjeve za pločice prikazanog područja.
+
+Zadnje vrijednosti osvježavaju se svakih 15 s, statusi i pomična povijest svakih 30 s. Razdoblja su 6 h, 24 h, 7 ili 30 dana i ručni odabir do 31 dan. Zadano se prikazuju izvorne vrijednosti. Prosjeci od 10 minuta, jednog sata i 24 sata računaju se iz dostupnih zapisa unutar odabranog raspona u UTC intervalima. To nisu zasebne Campbell tablice. Graf i tablica prikazuju lokalno vrijeme preglednika. Graf spaja dostupne točke, a prazna mjesta provjeri u tablici.
 
 Status koristi vrijeme prijama na serveru. Nakon jednog očekivanog intervala prikazuje se kašnjenje, a nakon tri zastoj. Uređaji bez zapisa i uređaji kojima nije zadan interval imaju zasebne oznake.
 

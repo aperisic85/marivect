@@ -1,6 +1,6 @@
 {
   "name": "marivect-web",
-  "version": "0.2.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,8 +10,12 @@
   },
   "dependencies": {
     "@tanstack/react-query": "^5.90.0",
+    "@types/leaflet": "^1.9.21",
+    "leaflet": "^1.9.4",
+    "lucide-react": "^0.577.0",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "recharts": "^3.8.0"
   },
   "devDependencies": {
     "@types/react": "^19.1.0",
