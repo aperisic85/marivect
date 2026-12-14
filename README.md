@@ -1,4 +1,4 @@
-# Marivect 0.6.0
+# Marivect 0.6.1
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
 
@@ -170,9 +170,9 @@ Pomak se primjenjuje na zapise bez oznake vremenske zone. Nema automatskog preba
 
 1. Klikni **Testiraj vezu**, zatim **Otkrij tablice**.
 2. Označi željene tablice. Za tablicu s desetominutnim zapisima postavi interval 600 s. Početni broj zapisa određuje koliko će posljednjih redaka prvi dohvat zatražiti.
-3. Označi **Uključi tablicu u PULL** i klikni **Spremi i nastavi s kanalima**.
-4. Za svaku tablicu klikni **Učitaj parametre**. Označi brojčana polja i klikni **Dodaj odabrane mjerne kanale**.
-5. Uključi **Automatski PULL** i klikni **Spremi profil**.
+3. Označi **Uključi tablicu u PULL** i klikni **Učitaj parametre**. Profil možeš spremiti zajedno s kanalima.
+4. Uz svako polje odaberi postojeći kanal iste jedinice, **+ Novi kanal** ili **Preskoči**. Ako postoji jedan slobodan kanal istog naziva ili ključa i jedinice, aplikacija ga predlaže. **Dodaj sve brojčane kao nove** popunjava preostala neodabrana brojčana polja prema zadnjem uzorku. Ako nema uzorka, ručno provjeri tip. Naziv novog kanala možeš promijeniti prije spremanja.
+5. Uključi **Automatski PULL**. Ako ćeš koristiti isti tip uređaja više puta, upiši naziv predloška, npr. CR310 Bova. Klikni **Spremi profil**. Kanal se može povezati samo s jednim Campbell poljem na uređaju. Pri konfliktu se poništava cijelo spremanje.
 6. U odjeljku **Komunikacija** zasebno postavi očekivani interval prijama. On određuje status uređaja na pregledu. Interval tablice određuje raspored dohvata.
 7. Provjeri stanje tablice i zadnji uspješan dohvat. Zatim otvori **Nadzor**, odaberi uređaj i klikni mjerni kanal za graf ili tablicu.
 
@@ -188,6 +188,14 @@ sudo docker compose --profile tools run --rm campbell-probe 192.168.10.20:80 Mea
 Zamijeni adresu i naziv tablice stvarnim vrijednostima. Opcionalne varijable `CAMPBELL_USERNAME` i `CAMPBELL_PASSWORD` u .env koristi samo CLI dijagnostika.
 
 Web profil sprema korisničko ime i lozinku šifrirano u PostgreSQL-u pomoću AES-256-GCM. Promjena odredišta zahtijeva ponovni unos. Isključivanje autentikacije i spremanje briše podatke. HTTP Basic ne šifrira promet do uređaja. Koristi pouzdanu mrežu ili zaštićeni tunel i račun s pravima samo za čitanje.
+
+## Predlošci za više Campbell uređaja
+
+1. Na već konfiguriranom uređaju otvori **Komunikacija → Uredi profil**, upiši naziv u **Spremi i kao predložak organizacije** i spremi profil. Isti naziv uz potvrdu zamjenjuje predložak. Prethodno podešeni uređaji ostaju nepromijenjeni.
+2. Dodaj sljedeći uređaj. U **Komunikacija → Postavi vezu** upiši njegovu adresu i vjerodajnice, odaberi predložak i klikni **Primijeni predložak**.
+3. Pregledaj tablice i kanale. Ponovnim učitavanjem parametara možeš provjeriti polja na konkretnom uređaju. Uključi automatski PULL i spremi profil.
+
+Predlošci su dostupni administratorima iste organizacije. Prenose timeout, UTC pomak, tablice, intervale, početni broj zapisa, odabir tablica i povezana polja s ključevima, nazivima i jedinicama kanala. Kanal istog ključa i jedinice ponovno se koristi, a nedostajući se kreira pri spremanju. Predložak ne prenosi IP, korisničke podatke, lokaciju, povijest, poziciju dohvata ni očekivani interval prijama. Na postojećem uređaju zadržavaju se dodatne tablice i veze koje predložak ne mijenja.
 
 ## Dodavanje korisnika za pregled
 
@@ -259,7 +267,7 @@ sudo docker compose up -d --build
 sudo docker compose ps -a
 ```
 
-Pri prijelazu s 0.5.4 ponovno unesi Campbell vjerodajnice i uključi PULL. Prijelaz s 0.5.5 na 0.6.0 ne zahtijeva novu migraciju ni izmjene .env.
+Verzija 0.6.1 automatski primjenjuje migraciju 0012 za predloške. Nema novih varijabli u .env. Pri prijelazu s 0.5.4 ponovno unesi Campbell vjerodajnice i uključi PULL. Prijelaz s 0.5.5 na 0.6.0 ne zahtijeva novu migraciju ni izmjene .env.
 
 ## Rješavanje problema
 

@@ -246,7 +246,12 @@ pub async fn discover(
             .head
             .fields
             .iter()
-            .map(|f| serde_json::json!({"name":f.name,"units":f.units}))
+            .enumerate()
+            .map(|(i,f)| {
+                let numeric = data.data.last().and_then(|row| row.vals.get(i)).filter(|v| !v.is_null())
+                    .map(|v| v.as_f64().or_else(|| v.as_str()?.parse::<f64>().ok()).is_some_and(f64::is_finite));
+                serde_json::json!({"name":f.name,"units":f.units,"numeric":numeric})
+            })
             .collect();
         Ok(serde_json::json!({"table":table,"fields":fields,"records":data.data.len()}))
     } else {

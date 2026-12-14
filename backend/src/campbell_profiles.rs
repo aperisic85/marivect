@@ -53,6 +53,9 @@ struct Input {
     timeout_seconds: i32,
     pull_enabled: bool,
     tables: Vec<Table>,
+    #[serde(default)]
+    channels: Vec<crate::campbell_channels::Input>,
+    template_name: Option<String>,
 }
 
 impl Input {
@@ -61,6 +64,8 @@ impl Input {
         campbell_http::parse_endpoint(&self.endpoint).is_some()
             && (-840..=840).contains(&self.clock_offset_minutes)
             && (1..=30).contains(&self.timeout_seconds)
+            && self.channels.len() <= 32
+            && self.template_name.as_ref().is_none_or(|n| registry::valid_name(n))
             && self.tables.len() <= 32
             && self.tables.iter().all(|t| {
                 campbell::query(&t.table_name, None).is_ok()
@@ -173,6 +178,26 @@ async fn save(
         .bind(table.selected)
         .execute(&mut *tx)
         .await?;
+    }
+    for group in input.channels {
+        crate::campbell_channels::apply(&mut tx, tenant, device, group).await?;
+    }
+    if let Some(name) = input.template_name {
+        sqlx::query("INSERT INTO campbell_templates(tenant_id,name,config)
+          SELECT p.tenant_id,$3,jsonb_build_object(
+            'timeout_seconds',p.timeout_seconds,'clock_offset_minutes',p.clock_offset_minutes,
+            'tables',COALESCE((SELECT jsonb_agg(jsonb_build_object(
+              'table_name',t.table_name,'interval_seconds',t.interval_seconds,
+              'initial_records',t.initial_records,'selected',t.selected) ORDER BY t.table_name)
+              FROM campbell_tables t WHERE t.tenant_id=$1 AND t.device_id=$2),'[]'::jsonb),
+            'channels',COALESCE((SELECT jsonb_agg(jsonb_build_object(
+              'table',m.table_name,'name',m.field_name,'unit',s.unit,'key',s.key,'label',s.label)
+              ORDER BY m.table_name,m.field_name)
+              FROM campbell_mappings m JOIN sensors s ON (s.tenant_id,s.device_id,s.id)=(m.tenant_id,m.device_id,m.sensor_id)
+              WHERE m.tenant_id=$1 AND m.device_id=$2),'[]'::jsonb))
+          FROM campbell_profiles p WHERE p.tenant_id=$1 AND p.device_id=$2
+          ON CONFLICT(tenant_id,name) DO UPDATE SET config=excluded.config")
+          .bind(tenant).bind(device).bind(name.trim()).execute(&mut *tx).await?;
     }
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
@@ -344,6 +369,8 @@ mod tests {
             timeout_seconds: 30,
             pull_enabled: false,
             tables: vec![],
+            channels: vec![],
+            template_name: None,
         };
         assert!(input.valid());
         input.endpoint = "sample.ddns.net:8010".into();

@@ -21,13 +21,15 @@ pub fn routes() -> Router<PgPool> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Field {
+    key: Option<String>,
+    label: Option<String>,
     name: String,
     unit: String,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Input {
+pub(crate) struct Input {
     table: String,
     fields: Vec<Field>,
 }
@@ -51,7 +53,7 @@ async fn list(
     headers: HeaderMap,
     Path((tenant, device)): Path<(Uuid, Uuid)>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    auth::access(&db, &headers, tenant).await?;
+    let member = auth::access(&db, &headers, tenant).await?;
     let mut tx = tenant_tx(&db, tenant).await?;
     let rows: Vec<Mapping> = sqlx::query_as(
         "SELECT m.table_name,m.field_name,m.sensor_id,s.key,s.unit FROM campbell_mappings m JOIN sensors s ON (s.tenant_id,s.device_id,s.id)=(m.tenant_id,m.device_id,m.sensor_id) WHERE m.tenant_id=$1 AND m.device_id=$2 ORDER BY m.table_name,m.field_name",
@@ -60,8 +62,12 @@ async fn list(
     .bind(device)
     .fetch_all(&mut *tx)
     .await?;
+    let templates: Vec<serde_json::Value> = if member.role == "tenant_admin" {
+        sqlx::query_scalar("SELECT jsonb_build_object('name',name,'config',config) FROM campbell_templates WHERE tenant_id=$1 ORDER BY name")
+            .bind(tenant).fetch_all(&mut *tx).await?
+    } else { Vec::new() };
     tx.commit().await?;
-    Ok(Json(serde_json::json!({"mappings":rows})))
+    Ok(Json(serde_json::json!({"mappings":rows,"templates":templates})))
 }
 
 async fn import(
@@ -71,6 +77,19 @@ async fn import(
     Json(input): Json<Input>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     registry::admin(&db, &headers, tenant).await?;
+    let mut tx = tenant_tx(&db, tenant).await?;
+    communication::lock_device(&mut tx, tenant, device).await?;
+    let created = apply(&mut tx, tenant, device, input).await?;
+    tx.commit().await?;
+    Ok(Json(serde_json::json!({"created":created})))
+}
+
+pub(crate) async fn apply(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    tenant: Uuid,
+    device: Uuid,
+    input: Input,
+) -> Result<usize, ApiError> {
     let mut names = HashSet::new();
     if crate::campbell::query(&input.table, None).is_err()
         || input.fields.is_empty()
@@ -79,20 +98,20 @@ async fn import(
             registry::valid_name(&f.name)
                 && f.unit.len() <= 32
                 && !f.unit.chars().any(char::is_control)
+                && f.key.as_ref().is_none_or(|k| !k.is_empty() && k.len() <= 64 && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'))
+                && f.label.as_ref().is_none_or(|l| registry::valid_name(l))
                 && names.insert(&f.name)
         })
     {
         return Err(ApiError(StatusCode::UNPROCESSABLE_ENTITY, "invalid_sensor"));
     }
-    let mut tx = tenant_tx(&db, tenant).await?;
-    communication::lock_device(&mut tx, tenant, device).await?;
     let exists: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM campbell_tables WHERE tenant_id=$1 AND device_id=$2 AND table_name=$3)",
     )
     .bind(tenant)
     .bind(device)
     .bind(&input.table)
-    .fetch_one(&mut *tx)
+    .fetch_one(&mut **tx)
     .await?;
     if !exists {
         return Err(ApiError(StatusCode::NOT_FOUND, "campbell_table_not_found"));
@@ -102,18 +121,18 @@ async fn import(
     )
     .bind(tenant)
     .bind(device)
-    .fetch_one(&mut *tx)
+    .fetch_one(&mut **tx)
     .await?;
     let mut created = 0;
     for field in input.fields {
-        let key = sensor_key(&input.table, &field.name);
+        let key = field.key.unwrap_or_else(|| sensor_key(&input.table, &field.name));
         let existing: Option<(Uuid, String)> = sqlx::query_as(
             "SELECT id,unit FROM sensors WHERE tenant_id=$1 AND device_id=$2 AND key=$3",
         )
         .bind(tenant)
         .bind(device)
         .bind(&key)
-        .fetch_optional(&mut *tx)
+        .fetch_optional(&mut **tx)
         .await?;
         let sensor = if let Some((id, unit)) = existing {
             if unit != field.unit {
@@ -133,13 +152,16 @@ async fn import(
             .bind(device)
             .bind(key)
             .bind(&field.unit)
-            .bind(&field.name)
-            .execute(&mut *tx)
+            .bind(field.label.as_ref().unwrap_or(&field.name))
+            .execute(&mut **tx)
             .await?;
             count += 1;
             created += 1;
             id
         };
+        sqlx::query("DELETE FROM campbell_mappings WHERE tenant_id=$1 AND device_id=$2 AND table_name=$3 AND field_name=$4 AND sensor_id<>$5")
+            .bind(tenant).bind(device).bind(&input.table).bind(&field.name).bind(sensor)
+            .execute(&mut **tx).await?;
         sqlx::query(
             "INSERT INTO campbell_mappings(tenant_id,device_id,table_name,field_name,sensor_id) VALUES($1,$2,$3,$4,$5) ON CONFLICT(tenant_id,device_id,table_name,field_name) DO NOTHING",
         )
@@ -148,11 +170,12 @@ async fn import(
         .bind(&input.table)
         .bind(field.name)
         .bind(sensor)
-        .execute(&mut *tx)
-        .await?;
+        .execute(&mut **tx)
+        .await.map_err(|e| if e.as_database_error().is_some_and(|db| db.is_unique_violation()) {
+            ApiError(StatusCode::CONFLICT, "channel_in_use")
+        } else { e.into() })?;
     }
-    tx.commit().await?;
-    Ok(Json(serde_json::json!({"created":created})))
+    Ok(created)
 }
 
 #[cfg(test)]

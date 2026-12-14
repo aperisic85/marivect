@@ -36,3 +36,10 @@ input[type=checkbox]{accent-color:var(--accent);width:18px;height:18px;vertical-
 .cb [role=alert],.cb .warning{background:#fff1e2;color:#873910}
 .cb>div:has(table){overflow:auto}
 @media(max-width:720px){.cb .conn,.cb .grid{grid-template-columns:1fr;gap:0}.cb fieldset{padding:12px}.cb .actions button{flex:1 1 130px;padding:12px 8px}.cb .facts{grid-template-columns:1fr 1fr}.navigation{flex-wrap:nowrap}.cb td,.cb th{padding:9px}.cb .section-title{align-items:stretch;flex-direction:column;gap:10px}}
+.cb .preset{display:flex;align-items:end;gap:12px;flex-wrap:wrap;padding:16px;background:#edf5f2;border-radius:10px}
+.cb .preset label{flex:1 1 250px;margin:0}
+.cb .preset select{margin-top:5px}
+.cb .linkGrid{overflow:auto;background:white;padding:14px;border:1px solid #dce5e4;border-radius:10px;margin:10px 0}
+.cb .linkGrid select,.cb .linkGrid input{min-width:170px;padding:8px;font-size:14px;max-width:320px}
+.cb .linkGrid td{padding:9px;font-size:14px}
+.cb .save strong{margin-right:auto}
