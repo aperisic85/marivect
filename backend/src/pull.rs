@@ -94,6 +94,8 @@ async fn run(db: &PgPool, job: &Job) -> anyhow::Result<()> {
             sqlx::query("INSERT INTO device_latest_values(tenant_id,device_id,sensor_id,observed_at,value_number) VALUES($1,$2,$3,$4,$5) ON CONFLICT(tenant_id,sensor_id) DO UPDATE SET observed_at=excluded.observed_at,value_number=excluded.value_number,received_at=excluded.received_at WHERE excluded.observed_at>device_latest_values.observed_at")
  .bind(t).bind(d).bind(sensor).bind(time).bind(value).execute(&mut *tx).await?;
         }
+        sqlx::query("SELECT calculate_channels($1,$2,$3)")
+            .bind(t).bind(d).bind(event).execute(&mut *tx).await?;
     }
     sqlx::query("UPDATE campbell_tables SET pull_cursor=$5,lease=NULL,pull_status=$6,last_pull=now(),due_at=now()+make_interval(secs=>CASE WHEN $7 THEN 1 ELSE interval_seconds END) WHERE tenant_id=$1 AND device_id=$2 AND table_name=$3 AND lease=$4")
  .bind(t).bind(d).bind(name).bind(lease).bind(next).bind(if data.data.is_empty(){"empty"}else{"ok"}).bind(data.more&&!data.data.is_empty()).execute(&mut *tx).await?;

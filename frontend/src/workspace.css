@@ -177,3 +177,7 @@ main.signed{margin:0;max-width:none;width:100%;padding:0 var(--gutter) 18px;font
 .signed .dl .metric-value{font-size:18px}
 .signed .dl .metricLink time{padding:0 9px}
 }
+.virtual form{background:var(--bg);border:1px solid var(--border);padding:18px;border-radius:12px;margin:12px 0}
+.formulaFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:12px;margin:14px 0}
+.formulaFields label,.formulaFields select,.formulaFields input{min-width:0;width:100%;margin:0}
+.formulaFields :is(input,select){display:block;margin-top:6px}

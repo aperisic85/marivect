@@ -131,7 +131,7 @@ pub(crate) async fn apply(
     for field in input.fields {
         let key = field.key.unwrap_or_else(|| sensor_key(&input.table, &field.name));
         let existing: Option<(Uuid, String)> = sqlx::query_as(
-            "SELECT id,unit FROM sensors WHERE tenant_id=$1 AND device_id=$2 AND key=$3",
+            "SELECT id,unit FROM sensors WHERE tenant_id=$1 AND device_id=$2 AND key=$3 AND formula IS NULL",
         )
         .bind(tenant)
         .bind(device)

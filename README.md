@@ -1,6 +1,14 @@
-# Marivect 0.12.4
+# Marivect 0.14.0
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
+
+## Virtualni kanali · 0.14.0
+
+Administrator otvara **Uređaji → Detalji → Mjerni kanali → + Virtualni kanal**. Odaberi kanal, operaciju i drugi kanal ili konstantu. Unesi jedinstveni ključ, naziv te jedinicu ili prioritet alarma. Primjeri su napon × struja u W, napon panela < 2 za noć i noć I nizak napon za kombinirani alarm. Za složene uvjete najprije spremi pojedinačne usporedbe. Logička istina je vrijednost veća od 0,5.
+
+Ulazi moraju dolaziti u istom PUSH ili Campbell PULL zapisu. Na početku se provjerava posljednji zapis prvog ulaza. Nema retroaktivnog preračunavanja cijele povijesti. Nedostajući ulaz, dijeljenje nulom i prekoračenje raspona preskaču rezultat. Tada ostaje prethodna vrijednost sa svojim vremenom i aktivan alarm se ne poništava. Rezultati se spremaju u povijest. Formula i tip su fiksni, naziv i prioritet mogu se promijeniti. Limit od 128 kanala po uređaju uključuje i virtualne kanale.
+
+Za nadogradnju pokreni `git pull --ff-only origin master` i `sudo docker compose up -d --build`. Migracija 0017 pokreće se automatski.
 
 ## Sučelje 0.12.4
 

@@ -199,7 +199,7 @@ async fn configure(
     lock_device(&mut tx, tenant, device).await?;
     for m in &input.mappings {
         let exists: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM sensors WHERE tenant_id=$1 AND device_id=$2 AND id=$3)",
+            "SELECT EXISTS(SELECT 1 FROM sensors WHERE tenant_id=$1 AND device_id=$2 AND id=$3 AND formula IS NULL)",
         )
         .bind(tenant)
         .bind(device)

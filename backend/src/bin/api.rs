@@ -141,7 +141,7 @@ async fn persist(
     let mut sensors = Vec::new();
     for m in &event.measurements {
         let id = sqlx::query_scalar::<_, Uuid>(
-            "SELECT id FROM sensors WHERE tenant_id=$1 AND device_id=$2 AND key=$3 AND unit=$4",
+            "SELECT id FROM sensors WHERE tenant_id=$1 AND device_id=$2 AND key=$3 AND unit=$4 AND formula IS NULL",
         )
         .bind(identity.tenant_id)
         .bind(identity.device_id)
@@ -164,6 +164,8 @@ async fn persist(
         sqlx::query("INSERT INTO device_latest_values(tenant_id,device_id,sensor_id,observed_at,value_number) VALUES($1,$2,$3,$4,$5) ON CONFLICT(tenant_id,sensor_id) DO UPDATE SET observed_at=excluded.observed_at,value_number=excluded.value_number,received_at=excluded.received_at WHERE excluded.observed_at>device_latest_values.observed_at")
             .bind(identity.tenant_id).bind(identity.device_id).bind(sensor).bind(event.observed_at).bind(m.value).execute(&mut *tx).await?;
     }
+    sqlx::query("SELECT calculate_channels($1,$2,$3)")
+        .bind(identity.tenant_id).bind(identity.device_id).bind(event_id).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(Json(
         serde_json::json!({"event_id":event_id,"status":"processed","duplicate":false}),

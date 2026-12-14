@@ -129,6 +129,7 @@ async fn create_parameter(
 
 #[derive(Serialize, sqlx::FromRow)]
 struct Sensor {
+    formula: Option<serde_json::Value>,
     #[sqlx(default)]
     table_name: Option<String>,
     #[sqlx(default)]
@@ -158,7 +159,7 @@ async fn sensors(
         return Err(ApiError(StatusCode::NOT_FOUND, "device_not_found"));
     }
     let rows: Vec<Sensor> = sqlx::query_as(
-        "SELECT s.id,s.key,s.unit,s.label,s.digital,s.alarm_priority,m.table_name,m.field_name
+        "SELECT s.id,s.key,s.unit,s.formula,s.label,s.digital,s.alarm_priority,m.table_name,m.field_name
          FROM sensors s LEFT JOIN campbell_mappings m
            ON (m.tenant_id,m.device_id,m.sensor_id)=(s.tenant_id,s.device_id,s.id)
          WHERE s.tenant_id=$1 AND s.device_id=$2
@@ -175,12 +176,22 @@ async fn sensors(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SensorInput {
+    formula: Option<Formula>,
     alarm_priority: Option<i16>,
     #[serde(default)]
     digital: bool,
     key: String,
     label: String,
     unit: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Formula {
+    left: String,
+    op: String,
+    right: Option<String>,
+    constant: Option<f64>,
 }
 
 async fn add_sensor(
@@ -217,8 +228,23 @@ async fn add_sensor(
     if count >= 128 {
         return Err(ApiError(StatusCode::CONFLICT, "sensor_limit"));
     }
-    let sensor = sqlx::query_as(
-        "INSERT INTO sensors(id,tenant_id,device_id,key,unit,label,digital,alarm_priority) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,key,unit,label,digital,alarm_priority",
+    if let Some(f) = &input.formula {
+        let arithmetic = matches!(f.op.as_str(), "+" | "-" | "*" | "/");
+        let logical = matches!(f.op.as_str(), "<" | ">" | "<=" | ">=" | "and" | "or");
+        let available: Vec<String> = sqlx::query_scalar(
+            "SELECT key FROM sensors WHERE tenant_id=$1 AND device_id=$2",
+        ).bind(tenant).bind(device).fetch_all(&mut *tx).await?;
+        if !(arithmetic || logical) || logical != input.digital || (logical && !input.unit.is_empty())
+            || !available.contains(&f.left) || f.right.is_some() == f.constant.is_some()
+            || f.right.as_ref().is_some_and(|k| !available.contains(k))
+            || f.constant.is_some_and(|v| !v.is_finite() || (f.op == "/" && v == 0.0))
+        {
+            return Err(ApiError(StatusCode::UNPROCESSABLE_ENTITY, "invalid_formula"));
+        }
+    }
+    let sensor: Sensor = sqlx::query_as(
+        "INSERT INTO sensors(id,tenant_id,device_id,key,unit,label,digital,alarm_priority,formula,calculation_order)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id,key,unit,label,digital,alarm_priority,formula",
     )
     .bind(Uuid::new_v4())
     .bind(tenant)
@@ -228,9 +254,19 @@ async fn add_sensor(
     .bind(input.label.trim())
     .bind(input.digital)
     .bind(input.alarm_priority.unwrap_or(2))
+    .bind(input.formula.as_ref().map(sqlx::types::Json))
+    .bind(count as i32)
     .fetch_one(&mut *tx)
     .await
     .map_err(conflict)?;
+    if let Some(f) = input.formula {
+        sqlx::query("SELECT calculate_channels($1,$2,(
+             SELECT m.event_id FROM measurements m JOIN sensors s
+             ON (m.tenant_id,m.device_id,m.sensor_id)=(s.tenant_id,s.device_id,s.id)
+             WHERE s.tenant_id=$1 AND s.device_id=$2 AND s.key=$3
+             ORDER BY m.observed_at DESC,m.id DESC LIMIT 1),$4)")
+            .bind(tenant).bind(device).bind(f.left).bind(sensor.id).execute(&mut *tx).await?;
+    }
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(sensor)))
 }
@@ -255,7 +291,7 @@ async fn rename_sensor(
     }
     let mut tx = tenant_tx(&db, tenant).await?;
     let result =
-        sqlx::query("UPDATE sensors SET label=$4,digital=COALESCE($5,digital),alarm_priority=COALESCE($6,alarm_priority) WHERE tenant_id=$1 AND device_id=$2 AND id=$3")
+        sqlx::query("UPDATE sensors SET label=$4,digital=COALESCE($5,digital),alarm_priority=COALESCE($6,alarm_priority) WHERE tenant_id=$1 AND device_id=$2 AND id=$3 AND (formula IS NULL OR digital=COALESCE($5,digital))")
             .bind(tenant)
             .bind(device)
             .bind(sensor)
