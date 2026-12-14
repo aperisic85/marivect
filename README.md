@@ -21,7 +21,13 @@ Pravila vrijede za sve uređaje s istim ključem u toj organizaciji. Novi ključ
 
 Postavke se spremaju u PostgreSQL (migracija 0015). Drugi korisnici preuzimaju promjene pri osvježavanju stranice ili tijekom sljedeće minute u aktivnom prozoru. Svijetla i tamna tema ostaju izbor na pojedinom pregledniku.
 
-### Prijelaz na 0.11.0 s postojećim korisnicima
+### Prvi superadmin bez postojećeg administratorskog računa
+
+Ako superadmin još nije postavljen, možeš otvoriti zaseban račun i u bazi koja već sadrži korisnike. U direktoriju projekta pokreni `git pull --ff-only origin master`. U `.env` upiši slobodnu adresu u `SUPERADMIN_EMAIL` i novu jedinstvenu lozinku od najmanje 12 znakova u `SUPERADMIN_PASSWORD`. Pokreni `sudo docker compose up -d --build` i prijavi se tim podacima. Postojeći računi se ne mijenjaju. Zauzeta adresa prekida inicijalizaciju.
+
+Na ekranu **Organizacije** odaberi **Nova organizacija** ili **+ Administrator** uz postojeću organizaciju. Za pristup uređajima vlastitim računom odaberi **Postojeći administrator ili superadmin** i upiši svoj e-mail. Nakon prijave ukloni početnu lozinku iz konfiguracije prema koraku 5.
+
+### Dodjela ovlasti postojećem administratoru
 
 Nakon `git pull --ff-only origin master` u postojećem `.env` postavi `SUPERADMIN_EMAIL` na e-mail **aktivnog administratora organizacije** kojem želiš dati globalne ovlasti. Primjer zamijeni stvarnim e-mailom.
 
@@ -117,7 +123,7 @@ Ako provjera prijavi grešku, ispravi je prije pokretanja. Za ručnu izmjenu kor
 | `APP_DB_PASSWORD` | Lozinka kojom se API i worker spajaju na PostgreSQL |
 | `MARIVECT_KEY` | Ključ za šifriranje Campbell vjerodajnica, 64 heksadecimalna znaka |
 | `SUPERADMIN_EMAIL` | E-mail prvog superadmina |
-| `SUPERADMIN_PASSWORD` | Početna lozinka samo za praznu bazu, najmanje 12 bajtova |
+| `SUPERADMIN_PASSWORD` | Za novi račun najmanje 12 znakova. Ostavi prazno za dodjelu ovlasti postojećem administratoru |
 | `HTTP_PORT` | Port web sučelja na serveru |
 | `APP_ORIGIN` | Točna adresa iz preglednika, s protokolom i portom, bez završne kose crte i putanje |
 
