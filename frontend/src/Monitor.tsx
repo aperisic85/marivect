@@ -1,5 +1,5 @@
 import {nameOf} from './channelNames'
-import {Display,arrange,WidgetGrid} from './Display'
+import {Display,arrange,WidgetGrid,deviceRules} from './Display'
 import React,{useEffect,useRef,useState} from 'react'
 import {useQuery,useQueries} from '@tanstack/react-query'
 import {LayoutDashboard,Radio,MapPin,GitCompare,Map as MapIcon,Settings,Sun,Moon,AlertTriangle,WifiOff,Wifi,ChevronRight,ArrowLeft,Search,LayoutGrid,List,Activity,TrendingUp,TrendingDown,Download,RefreshCw,Thermometer,Zap,Battery,Clock,LineChart as ChartIcon,Table2,SlidersHorizontal} from 'lucide-react'
@@ -186,7 +186,7 @@ function Detail(p:Props&{alarms:React.ReactNode;d:Device;back:()=>void}){
  const {d,back}=p
  const q=useQuery(latest(p,d.id))
  const channels=q.data?.measurements??[]
- const {channels:rules}=React.useContext(Display)
+ const rules=deviceRules(React.useContext(Display),d.id)
  const cards=arrange(channels,rules,'card'),columns=arrange(channels,rules,'column')
  const analog=channels.filter(c=>!c.digital),digital=cards.filter(c=>c.digital)
  if(!rules.length)digital.sort((a,b)=>(b.value??-1)-(a.value??-1))
@@ -212,7 +212,7 @@ function Compare(p:Props&{devices:Device[]}){
 }
 const localInput=(ms:number)=>new Date(ms-new Date(ms).getTimezoneOffset()*60000).toISOString().slice(0,16)
 function Analysis(p:Props&{devices:Device[];choices:Channel[][];table:boolean;focus:string}){
- const precision=new Map(React.useContext(Display).channels.map(r=>[r.key,r.decimals]))
+ const precision=new Map(deviceRules(React.useContext(Display),p.devices[0].id).map(r=>[r.key,r.decimals]))
  const {devices,choices,table,focus}=p,compare=devices.length>1
  const [hours,setHours]=useState(24),[minutes,setMinutes]=useState(0),[from,setFrom]=useState(()=>localInput(Date.now()-86400000)),[to,setTo]=useState(()=>localInput(Date.now())),[limit,setLimit]=useState(100)
  const [keys,choose]=useState<string[]>(()=>compare?[]:focus?[focus]:[...choices[0]].sort((a,b)=>Number(a.value==null)-Number(b.value==null)).slice(0,4).map(c=>c.key))

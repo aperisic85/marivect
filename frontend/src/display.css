@@ -48,3 +48,9 @@
 .layoutItem label{grid-column:1/-1}
 .signed .layoutItem button{min-width:44px;min-height:44px}
 }
+.deviceChoices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:10px;max-height:270px;overflow:auto;padding:4px}
+.signed .deviceChoices button{display:grid;gap:4px;margin:0;text-align:left;background:var(--bg);color:var(--text);border:2px solid var(--border);border-radius:11px;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.deviceChoices span{font-size:13px;color:var(--text2)}
+.signed .deviceChoices button[aria-pressed=true]{border-color:var(--accent);background:var(--bg3);color:var(--accent)}
+.rulesHeading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:18px 0}
+.rulesHeading h3,.signed .rulesHeading button{margin:0}

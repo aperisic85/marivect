@@ -310,6 +310,8 @@ struct DisplayConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     widths: Option<std::collections::BTreeMap<String, u8>>,
     channels: Vec<DisplayChannel>,
+    #[serde(default)]
+    device_rules: std::collections::BTreeMap<Uuid, Vec<DisplayChannel>>,
 }
 
 async fn display(
@@ -329,6 +331,9 @@ async fn display(
 
 #[derive(Serialize, sqlx::FromRow)]
 struct DisplaySource {
+    device_id: Uuid,
+    device_name: String,
+    site: Option<String>,
     key: String,
     label: Option<String>,
     table_name: Option<String>,
@@ -347,10 +352,14 @@ async fn display_channels(
     }
     let mut tx = tenant_tx(&db, tenant).await?;
     let rows = sqlx::query_as(
-        "SELECT DISTINCT s.key,s.label,m.table_name,m.field_name,s.unit,s.digital
-         FROM sensors s LEFT JOIN campbell_mappings m
+        "SELECT s.device_id,d.name AS device_name,l.name AS site,
+                s.key,s.label,m.table_name,m.field_name,s.unit,s.digital
+         FROM sensors s
+         JOIN devices d ON (d.tenant_id,d.id)=(s.tenant_id,s.device_id)
+         LEFT JOIN sites l ON (l.tenant_id,l.id)=(d.tenant_id,d.site_id)
+         LEFT JOIN campbell_mappings m
            ON (m.tenant_id,m.device_id,m.sensor_id)=(s.tenant_id,s.device_id,s.id)
-         WHERE s.tenant_id=$1 ORDER BY s.key,s.label,m.table_name,m.field_name",
+         WHERE s.tenant_id=$1 ORDER BY d.name,s.device_id,s.key",
     )
     .bind(tenant)
     .fetch_all(&mut *tx)
@@ -400,6 +409,12 @@ async fn save_display(
         || !(input.stats || input.alarms || input.reception || input.sites || input.map)
         || input.logo.len() > 65536
         || (!input.logo.is_empty() && !input.logo.starts_with("data:image/png;base64,iVBORw0KGgo"))
+        || input.device_rules.values().any(|rules| {
+            let mut seen = std::collections::HashSet::new();
+            rules.len() > 128 || rules.iter().any(|c| {
+                !valid_key(&c.key) || !seen.insert(c.key.as_str()) || c.decimals.is_some_and(|n| n > 6)
+            })
+        })
         || input.channels.len() > 4096
         || input.channels.iter().any(|c| !valid_key(&c.key)
             || !keys.insert(c.key.as_str()) || c.decimals.is_some_and(|n| n > 6))
@@ -407,6 +422,19 @@ async fn save_display(
         return Err(ApiError(StatusCode::UNPROCESSABLE_ENTITY, "invalid_display"));
     }
     let mut tx = tenant_tx(&db, tenant).await?;
+    if !input.device_rules.is_empty() {
+        let ids: Vec<Uuid> = input.device_rules.keys().copied().collect();
+        let count: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM devices WHERE tenant_id=$1 AND id=ANY($2::uuid[])",
+        )
+        .bind(tenant)
+        .bind(&ids)
+        .fetch_one(&mut *tx)
+        .await?;
+        if count != ids.len() as i64 {
+            return Err(ApiError(StatusCode::UNPROCESSABLE_ENTITY, "invalid_display"));
+        }
+    }
     sqlx::query("INSERT INTO display_settings(tenant_id,config) VALUES ($1,$2)
         ON CONFLICT (tenant_id) DO UPDATE SET config=EXCLUDED.config")
         .bind(tenant)

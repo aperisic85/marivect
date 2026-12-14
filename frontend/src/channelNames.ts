@@ -27,7 +27,18 @@ export function optionName(c?: ChannelInfo) {
   return c ? [nameOf(c), sourceOf(c), c.digital ? '0/1' : c.unit].filter(Boolean).join(' · ') : 'Nedostupan kanal'
 }
 
-// A display rule applies to the same key across all devices in the organization.
+export type DeviceChannel = ChannelInfo & {device_id:string;device_name:string;site:string|null}
+
+export function byDevice(list:DeviceChannel[]){
+  const groups=new Map<string,DeviceChannel[]>()
+  for(const c of list){
+    const group=groups.get(c.device_id)??[]
+    group.push(c)
+    groups.set(c.device_id,group)
+  }
+  return groups
+}
+
 export function describeChannels(list: ChannelInfo[]) {
   const groups = new Map<string,{names:Set<string>,details:Set<string>}>()
   for (const c of list) {

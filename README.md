@@ -1,10 +1,10 @@
-# Marivect 0.12.1
+# Marivect 0.12.2
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
 
-## Sučelje 0.12.1
+## Sučelje 0.12.2
 
-U verziji 0.12.1 popis kanala prikazuje naziv, izvornu Campbell tablicu i polje te jedinicu ili digitalni tip. Za vlastiti naziv otvori **Uređaji → Detalji → Mjerni kanali → Uredi kanal**. Interni ključ ostaje isti, pa nije potrebno ponovno otkrivanje tablica. Za nadogradnju s 0.12.0 pokreni `git pull --ff-only origin master` i `sudo docker compose up -d --build`.
+U **Prilagodba prikaza → Mjerni kanali i tablica** odaberi karticu uređaja prema nazivu, lokaciji i broju kanala. Prikazuju se samo kanali odabranog uređaja. Možeš prebacivati uređaje i na kraju kliknuti **Spremi prikaz**. Popis kanala prikazuje naziv, izvornu Campbell tablicu i polje te jedinicu ili digitalni tip. Za vlastiti naziv otvori **Uređaji → Detalji → Mjerni kanali → Uredi kanal**. Interni ključ ostaje isti, pa nije potrebno ponovno otkrivanje tablica. Za nadogradnju s 0.12.1 pokreni `git pull --ff-only origin master` i `sudo docker compose up -d --build`.
 Navigacija je na vrhu. Na širinama do 1200 px otvori je gumbom ☰ desno. Klikom na ikonu korisnika pristupaš odabiru organizacije i odjavi.
 
 Traka ispod navigacije otvara alarme. Operativni pregled prikazuje prioritetne alarme i probleme s prijamom jedan uz drugi na širokom zaslonu. Na mobitelu se alarmi prikazuju kao kartice s gumbom za potvrdu. Široke tablice pomiči vodoravno unutar tablice.
@@ -23,7 +23,7 @@ Za nadogradnju s 0.11.0 pokreni `git pull --ff-only origin master` i `sudo docke
 3. Za svaki ključ kanala odaberi prikaz kartice i stupca u tablici uređaja. Strelicama mijenjaš redoslijed stupaca i kartica unutar grupe. Analogni kanali podržavaju automatski prikaz ili 0–6 decimala. Digitalni zadržavaju 0/1.
 4. Odaberi **Spremi prikaz**. Za poništavanje prilagodbi odaberi **Vrati zadano**, a zatim spremi.
 
-Pravila vrijede za sve uređaje s istim ključem u toj organizaciji. Novi ključevi vidljivi su prema zadanim postavkama. Skrivanje je vizualno i ne ograničava pristup podacima. Prikupljanje, alarmi i izvorna preciznost ostaju nepromijenjeni. CSV iz tablice prati odabrane stupce i zadržava izvornu preciznost.
+Uređaji nasljeđuju stare zajedničke postavke dok ih pojedinačno ne prilagodiš. Vidljivost, redoslijed i decimale spremaju se zasebno po uređaju, čak i za kanale istog ključa. Gumb **Vrati naslijeđene postavke uređaja** uklanja samo prilagodbe odabranog uređaja. Novi ključevi vidljivi su prema zadanim postavkama. Skrivanje je vizualno i ne ograničava pristup podacima. Prikupljanje, alarmi i izvorna preciznost ostaju nepromijenjeni. CSV iz tablice prati odabrane stupce i zadržava izvornu preciznost.
 
 Postavke se spremaju u PostgreSQL (migracija 0015). Drugi korisnici preuzimaju promjene pri osvježavanju stranice ili tijekom sljedeće minute u aktivnom prozoru. Svijetla i tamna tema ostaju izbor na pojedinom pregledniku.
 

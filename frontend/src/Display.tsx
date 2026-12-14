@@ -1,4 +1,4 @@
-import {describeChannels,readable,type ChannelInfo} from './channelNames'
+import {describeChannels,readable,byDevice,type DeviceChannel} from './channelNames'
 import React,{createContext,useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
 import './display.css'
@@ -8,9 +8,12 @@ const widgets={stats:'Sažetak objekata',alarms:'Prioritetni alarmi',reception:'
 type Widget=keyof typeof widgets
 const order=Object.keys(widgets) as Widget[]
 const widths:Record<Widget,number>={stats:3,alarms:2,reception:1,sites:3,map:3}
-export const defaults={name:'',logo:'',color:'#102839',stats:true,alarms:true,reception:true,sites:true,map:false,order,widths,channels:[] as Rule[]}
+export const defaults={name:'',logo:'',color:'#102839',stats:true,alarms:true,reception:true,sites:true,map:false,order,widths,channels:[] as Rule[],device_rules:{} as Record<string,Rule[]>}
 export type Config=typeof defaults
 export const Display=createContext(defaults)
+export function deviceRules(config:Config,id:string){
+ return config.device_rules[id]??config.channels
+}
 
 export function WidgetGrid({config,children,preview=false}:{config:Config;children:Record<Widget,React.ReactNode>;preview?:boolean}){
  const rows:Widget[][]=[]
@@ -65,18 +68,29 @@ export function arrange<T extends {key:string}>(all:T[],rules:Rule[],view:'card'
  }
  return result.concat([...index.values()])
 }
-export function DisplayEditor({config,tenant,load,save,back}:{config:Config;tenant:string;load:()=>Promise<ChannelInfo[]>;save:(v:Config)=>Promise<void>;back:()=>void}){
+export function DisplayEditor({config,tenant,load,save,back}:{config:Config;tenant:string;load:()=>Promise<DeviceChannel[]>;save:(v:Config)=>Promise<void>;back:()=>void}){
  const keys=useQuery({queryKey:['tenant',tenant,'displayKeys'],queryFn:load})
  const [draft,set]=useState(config),[busy,wait]=useState(false),[error,fail]=useState('')
- const descriptions=React.useMemo(()=>describeChannels(keys.data??[]),[keys.data])
- const known=new Set(draft.channels.map(c=>c.key))
- const rows=[...draft.channels,...[...descriptions.keys()].filter(k=>!known.has(k)).map(fresh)]
+ const [selected,selectDevice]=useState('')
+ const groups=React.useMemo(()=>byDevice(keys.data??[]),[keys.data])
+ const device=groups.has(selected)?selected:groups.keys().next().value??''
+ const channels=groups.get(device)??[]
+ const descriptions=React.useMemo(()=>describeChannels(channels),[channels])
+ const inherited=deviceRules(draft,device).filter(r=>descriptions.has(r.key))
+ const known=new Set(inherited.map(c=>c.key))
+ const rows=[...inherited,...[...descriptions.keys()].filter(k=>!known.has(k)).map(fresh)]
+ function updateRules(next:Rule[]){patch({device_rules:{...draft.device_rules,[device]:next}})}
+ function restoreDevice(){
+  const rules={...draft.device_rules}
+  delete rules[device]
+  patch({device_rules:rules})
+ }
  const patch=(changes:Partial<Config>)=>set(old=>({...old,...changes}))
- function change(i:number,v:Partial<Rule>){patch({channels:rows.map((r,j)=>i===j?{...r,...v}:r)})}
+ function change(i:number,v:Partial<Rule>){updateRules(rows.map((r,j)=>i===j?{...r,...v}:r))}
  function move(i:number,j:number){
   const next=rows.slice()
   next.splice(j,0,...next.splice(i,1))
-  patch({channels:next})
+  updateRules(next)
  }
  async function upload(file:File){
   fail('');wait(true)
@@ -116,7 +130,14 @@ export function DisplayEditor({config,tenant,load,save,back}:{config:Config;tena
  <p>Traka alarma ostaje vidljiva neovisno o odabiru.</p>
  {empty&&<p role="alert">Odaberi barem jednu stavku.</p>}</section></div>
  <section><h2>Mjerni kanali i tablica</h2>
- <p>Pravila vrijede za isti ključ na svim uređajima. Strelicama mijenjaš redoslijed stupaca i kartica unutar grupe. Decimale vrijede za analogna mjerenja.</p>
+ <p>Odaberi uređaj. Vidljivost, redoslijed i decimale mijenjaju se samo za njegove kanale.</p>
+ {groups.size>0&&<div className="deviceChoices" role="group" aria-label="Uređaji s mjernim kanalima">
+ {[...groups].map(([id,list])=><button type="button" key={id} aria-pressed={device===id} onClick={()=>selectDevice(id)}>
+ <strong>{list[0].device_name}</strong>
+ <span>{list[0].site||'Bez lokacije'} · {list.length} kanala</span>
+ </button>)}</div>}
+ {channels.length>0&&<div className="rulesHeading"><h3>{channels[0].device_name} · {channels[0].site||'Bez lokacije'}</h3>
+ {draft.device_rules[device]&&<button type="button" className="secondary" onClick={restoreDevice}>Vrati naslijeđene postavke uređaja</button>}</div>}
  {keys.isPending?<p>Učitavam kanale…</p>:keys.isError?<p role="alert">Dohvat kanala nije uspio.</p>:!rows.length?<p>Još nema kanala.</p>:rows.map((r,i)=><div className="ruleRow" key={r.key}>
  <div><strong>{descriptions.get(r.key)?.name??readable(r.key)}</strong><div className="hint">{descriptions.get(r.key)?.detail??'Kanal više nije povezan'}</div></div>
  <label><input type="checkbox" checked={r.card} onChange={e=>change(i,{card:e.target.checked})}/>Kartica</label>
