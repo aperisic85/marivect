@@ -1,18 +1,31 @@
-# Marivect 0.9.0
+# Marivect 0.10.0
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
 
-## Sučelje 0.9.0
+## Sučelje 0.10.0
 
 Navigacija je na vrhu. Na širinama do 1200 px otvori je gumbom ☰ desno. Klikom na ikonu korisnika pristupaš odabiru organizacije i odjavi.
 
 Traka ispod navigacije otvara alarme. Operativni pregled prikazuje prioritetne alarme i probleme s prijamom jedan uz drugi na širokom zaslonu. Na mobitelu se alarmi prikazuju kao kartice s gumbom za potvrdu. Široke tablice pomiči vodoravno unutar tablice.
 
-Za prijelaz s 0.8.1 na 0.9.0 dovoljno je u direktoriju projekta obnoviti frontend.
+### Prilagodba prikaza po organizaciji
+
+Prijavi se kao administrator organizacije. Klikni ikonu korisnika, provjeri aktivnu organizaciju i odaberi **Prilagodba prikaza**.
+
+1. Unesi naziv za navigaciju, odaberi boju i po želji učitaj logotip (PNG, JPEG ili WebP do 3 MB). Preglednik smanjuje sliku na najviše 64 × 64 px. Službeni naziv organizacije ostaje isti.
+2. Uključi barem jedan dio operativnog pregleda. Možeš birati sažetak objekata, prioritetne alarme, probleme s prijamom i lokacije. Traka alarma ostaje dostupna.
+3. Za svaki ključ kanala odaberi prikaz kartice i stupca u tablici uređaja. Strelicama mijenjaš redoslijed stupaca i kartica unutar grupe. Analogni kanali podržavaju automatski prikaz ili 0–6 decimala. Digitalni zadržavaju 0/1.
+4. Odaberi **Spremi prikaz**. Za poništavanje prilagodbi odaberi **Vrati zadano**, a zatim spremi.
+
+Pravila vrijede za sve uređaje s istim ključem u toj organizaciji. Novi ključevi vidljivi su prema zadanim postavkama. Skrivanje je vizualno i ne ograničava pristup podacima. Prikupljanje, alarmi i izvorna preciznost ostaju nepromijenjeni. CSV iz tablice prati odabrane stupce i zadržava izvornu preciznost.
+
+Postavke se spremaju u PostgreSQL (migracija 0015). Drugi korisnici preuzimaju promjene pri osvježavanju stranice ili tijekom sljedeće minute u aktivnom prozoru. Svijetla i tamna tema ostaju izbor na pojedinom pregledniku.
+
+Za nadogradnju s 0.9.0 u direktoriju projekta pokreni
 
 ```bash
 git pull --ff-only origin master
-sudo docker compose up -d --build --no-deps frontend
+sudo docker compose up -d --build
 ```
 
 ## Instalacija i ažuriranje

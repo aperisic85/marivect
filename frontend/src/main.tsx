@@ -5,6 +5,7 @@ import './style.css';
 import {useAlarmFeed, AlarmStrip,priorities} from './Alarms';
 import {Monitor,Menu,type Page} from './Monitor';
 import './workspace.css';
+import {Display,DisplayEditor,defaults,type Config} from './Display'
 const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
 type Member={tenant_id:string;name:string;role:'tenant_admin'|'operator'|'viewer'};
 type Me={user:{email:string;csrf_token:string};memberships:Member[]};
@@ -793,7 +794,7 @@ function CampbellPanel({
     </section>
   );
 }
-function Board({member,csrf,account}:{member:Member;csrf:string;account:React.ReactNode}){
+function Board({member,csrf,account}:{member:Member;csrf:string;account:(settings?:React.ReactNode)=>React.ReactNode}){
  const tenant=member.tenant_id,admin=member.role==='tenant_admin';
  const [page,setPage]=useState<Page>('overview'),[selected,setSelected]=useState(''),[adding,setAdding]=useState(false),[tab,setTab]=useState<'values'|'settings'|'channels'|'communication'>('values');
  const q=useQuery<{devices:Device[];limit:number}>({enabled:member.role!=='viewer',queryKey:['tenant',tenant,'devices'],queryFn:({signal})=>api('/api/v1/tenants/'+tenant+'/devices',{},signal),refetchInterval:30000});
@@ -804,8 +805,17 @@ function Board({member,csrf,account}:{member:Member;csrf:string;account:React.Re
  const [detail,select]=useState(''),[filter,setFilter]=useState(''),[location,setLocation]=useState('');
  const go=(next:Page)=>{setPage(next);setSelected('');select('');setAdding(false);setFilter('');setLocation('');window.scrollTo(0,0)};
  const feed=useAlarmFeed(tenant,api,csrf,member.role==='viewer');
- return <><Menu account={account} org={member.name} count={feed.active.length} page={page} go={go} viewer={member.role==='viewer'}/>
+ const path='/api/v1/tenants/'+tenant+'/display'
+ const queryKey=['tenant',tenant,'display']
+ const display=useQuery({queryKey,queryFn:({signal})=>api<Partial<Config>>(path,{},signal),refetchInterval:60000})
+ const config={...defaults,...display.data}
+ return <Display.Provider value={config}><Menu account={close=>account(admin?<button onClick={()=>{close();go('display')}}>Prilagodba prikaza</button>:null)} org={member.name} count={feed.active.length} page={page} go={go} viewer={member.role==='viewer'}/>
  <AlarmStrip feed={feed} open={()=>go('alarms')}/>
+ {display.isError&&<p role="alert">Dohvat postavki prikaza nije uspio. <button onClick={()=>display.refetch()}>Pokušaj ponovno</button></p>}
+ {admin&&page==='display'&&display.data&&<DisplayEditor tenant={tenant} config={config} load={()=>api<string[]>(path+'/keys')} save={async value=>{
+ await api(path,{...post(value,csrf),method:'PUT'})
+ client.setQueryData(queryKey,value)
+ }} back={()=>go('overview')}/>}
  {['overview','objects','alarms','compare','map'].includes(page)?<Monitor feed={feed} tenant={tenant} request={api} page={page} go={go} selected={detail} select={select} filter={filter} setFilter={setFilter} location={location} setLocation={setLocation} manage={admin?id=>{openDevice(id);setTab('settings')}:undefined}/>:<>
  {[q,sq,cq].filter(x=>x.isError).map((x,i)=><p key={i} role="alert">{x.error?.message}</p>)}
  {page==='sites'&&sq.data&&<Sites tenant={tenant} csrf={csrf} admin={admin} sites={sq.data.sites}/>}
@@ -816,7 +826,7 @@ function Board({member,csrf,account}:{member:Member;csrf:string;account:React.Re
  {tab==='settings'&&sq.data&&<DeviceMetadata key={device.id} tenant={tenant} csrf={csrf} device={device} sites={sq.data.sites} admin={admin}/>}
  {tab==='channels'&&cq.data&&<Channels key={device.id} tenant={tenant} csrf={csrf} device={device} admin={admin} catalog={cq.data}/>}
  {tab==='communication'&&<><CampbellPanel key={'campbell-'+device.id} tenant={tenant} device={device} csrf={csrf} admin={admin}/><CommunicationPanel key={'communication-'+device.id} tenant={tenant} device={device} csrf={csrf} admin={admin}/></>}</>}
- </>} </>;
+ </>} </Display.Provider>;
 }
 function App(){
  const [tenant,setTenant]=useState(''),[error,setError]=useState('');
@@ -832,10 +842,10 @@ function App(){
   client.removeQueries({queryKey:['tenant']});setTenant('');client.setQueryData(['me'],data);
  }
  function refresh(){client.removeQueries({queryKey:['tenant']});client.setQueryData(['me'],null);setTenant('');void client.invalidateQueries({queryKey:['me']});}
- const account=me.data?(<section className="toolbar"><div><strong>{me.data.user.email}</strong><p className="hint">{active?roles[active.role]:'Nema članstva'}</p></div><div><label htmlFor="tenant">Organizacija</label><select id="tenant" value={active?.tenant_id??''} onChange={e=>{void client.cancelQueries({queryKey:['tenant']});client.removeQueries({queryKey:['tenant']});setTenant(e.target.value);}}>{me.data.memberships.map(m=><option key={m.tenant_id} value={m.tenant_id}>{m.name}</option>)}</select></div><button className="secondary" onClick={async()=>{setError('');try{await api('/api/v1/auth/logout',post({},me.data!.user.csrf_token));refresh();}catch(e){setError((e as Error).message);}}}>Odjava</button>{error&&<p role="alert">{error}</p>}</section>):null;
- return <main className={active?"signed":""}><header><div className="mark">M</div><div><h1>Marivect</h1><p>Nadzor udaljene opreme</p></div><span className="badge">0.9.0</span></header>
+ const account=(settings?:React.ReactNode)=>me.data?(<section className="toolbar"><div><strong>{me.data.user.email}</strong><p className="hint">{active?roles[active.role]:'Nema članstva'}</p></div><div><label htmlFor="tenant">Organizacija</label><select id="tenant" value={active?.tenant_id??''} onChange={e=>{void client.cancelQueries({queryKey:['tenant']});client.removeQueries({queryKey:['tenant']});setTenant(e.target.value);}}>{me.data.memberships.map(m=><option key={m.tenant_id} value={m.tenant_id}>{m.name}</option>)}</select></div>{settings}<button className="secondary" onClick={async()=>{setError('');try{await api('/api/v1/auth/logout',post({},me.data!.user.csrf_token));refresh();}catch(e){setError((e as Error).message);}}}>Odjava</button>{error&&<p role="alert">{error}</p>}</section>):null;
+ return <main className={active?"signed":""}><header><div className="mark">M</div><div><h1>Marivect</h1><p>Nadzor udaljene opreme</p></div><span className="badge">0.10.0</span></header>
  {me.isPending?<section role="status">Provjeravam sesiju…</section>:me.isError?<section role="alert">{me.error.message}<button onClick={()=>void me.refetch()}>Pokušaj ponovno</button></section>:!me.data?<Login done={completeLogin}/>:
- <>{active?<Board key={active.tenant_id} member={active} csrf={me.data.user.csrf_token} account={account}/>:account}</>}
- <footer>Marivect 0.9.0 · Nadzor udaljene opreme</footer></main>;
+ <>{active?<Board key={active.tenant_id} member={active} csrf={me.data.user.csrf_token} account={account}/>:account()}</>}
+ <footer>Marivect 0.10.0 · Nadzor udaljene opreme</footer></main>;
 }
 createRoot(document.getElementById('root')!).render(<React.StrictMode><QueryClientProvider client={client}><App/></QueryClientProvider></React.StrictMode>);

@@ -11,6 +11,8 @@ use uuid::Uuid;
 
 pub fn routes() -> Router<PgPool> {
     Router::new()
+        .route("/api/v1/tenants/{tenant}/display", get(display).put(save_display))
+        .route("/api/v1/tenants/{tenant}/display/keys", get(display_keys))
         .route(
             "/api/v1/tenants/{tenant}/catalog",
             get(catalog).post(create_parameter),
@@ -270,4 +272,90 @@ mod tests {
         assert!(valid_unit("degC"));
         assert!(!valid_unit("V\n"));
     }
+}
+
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DisplayChannel {
+    key: String,
+    card: bool,
+    column: bool,
+    decimals: Option<u8>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DisplayConfig {
+    name: String,
+    logo: String,
+    color: String,
+    stats: bool,
+    alarms: bool,
+    reception: bool,
+    sites: bool,
+    channels: Vec<DisplayChannel>,
+}
+
+async fn display(
+    State(db): State<PgPool>,
+    headers: HeaderMap,
+    Path(tenant): Path<Uuid>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    auth::access(&db, &headers, tenant).await?;
+    let mut tx = tenant_tx(&db, tenant).await?;
+    let config = sqlx::query_scalar("SELECT config FROM display_settings WHERE tenant_id=$1")
+        .bind(tenant)
+        .fetch_optional(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(Json(config.unwrap_or_else(|| serde_json::json!({}))))
+}
+
+async fn display_keys(
+    State(db): State<PgPool>,
+    headers: HeaderMap,
+    Path(tenant): Path<Uuid>,
+) -> Result<Json<Vec<String>>, ApiError> {
+    if auth::access(&db, &headers, tenant).await?.role != "tenant_admin" {
+        return Err(ApiError(StatusCode::FORBIDDEN, "admin_required"));
+    }
+    let mut tx = tenant_tx(&db, tenant).await?;
+    let keys = sqlx::query_scalar("SELECT DISTINCT key FROM sensors WHERE tenant_id=$1 ORDER BY key")
+        .bind(tenant)
+        .fetch_all(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(Json(keys))
+}
+
+async fn save_display(
+    State(db): State<PgPool>,
+    headers: HeaderMap,
+    Path(tenant): Path<Uuid>,
+    Json(input): Json<DisplayConfig>,
+) -> Result<StatusCode, ApiError> {
+    registry::admin(&db, &headers, tenant).await?;
+    let mut keys = std::collections::HashSet::new();
+    if input.name.chars().count() > 40 || input.name.chars().any(char::is_control)
+        || input.color.len() != 7 || !input.color.starts_with('#')
+        || !input.color[1..].bytes().all(|b| b.is_ascii_hexdigit())
+        || !(input.stats || input.alarms || input.reception || input.sites)
+        || input.logo.len() > 65536
+        || (!input.logo.is_empty() && !input.logo.starts_with("data:image/png;base64,iVBORw0KGgo"))
+        || input.channels.len() > 4096
+        || input.channels.iter().any(|c| !valid_key(&c.key)
+            || !keys.insert(c.key.as_str()) || c.decimals.is_some_and(|n| n > 6))
+    {
+        return Err(ApiError(StatusCode::UNPROCESSABLE_ENTITY, "invalid_display"));
+    }
+    let mut tx = tenant_tx(&db, tenant).await?;
+    sqlx::query("INSERT INTO display_settings(tenant_id,config) VALUES ($1,$2)
+        ON CONFLICT (tenant_id) DO UPDATE SET config=EXCLUDED.config")
+        .bind(tenant)
+        .bind(sqlx::types::Json(&input))
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
 }
