@@ -17,3 +17,34 @@
 .displayActions p{width:100%}
 .dispatch.single{grid-template-columns:100%}
 @media(max-width:820px){.displayCols{display:block}.ruleRow{grid-template-columns:1fr 1fr}.ruleRow strong{grid-column:1/-1}.displayActions{padding:8px;gap:5px}.displayActions button{padding:10px;font-size:13px}}
+.layoutGrid,.layoutLine,.layoutPreview,.layoutItem{display:grid;gap:16px;min-width:0}
+.widgetSlot{min-width:0}
+.layoutGrid .stat-cards{margin-bottom:0}
+.layoutGrid .regions-header{margin-top:0;flex-wrap:wrap}
+.signed .layoutGrid .shared .stat-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+.signed .layoutGrid .shared .regions-header input{min-width:0;max-width:100%}
+.signed .layoutGrid .overviewMap{padding:16px}
+.signed .layoutGrid .mvMap{height:clamp(280px,38vh,420px);min-height:0}
+.layoutPreview,.layoutPreview .layoutLine{gap:6px}
+.layoutPreview .widgetSlot{display:grid;place-items:center;min-height:44px;background:var(--bg3);color:var(--text);padding:6px;border-radius:7px;font-size:12px;text-align:center;border:1px solid var(--border)}
+.layoutPreview .slot-alarms{border-left:3px solid #d14445}
+.layoutPreview .slot-map{border-left:3px solid var(--accent)}
+.layoutItem{grid-template-columns:minmax(0,1fr) 100px auto;align-items:center;padding:10px 0;gap:6px;border-bottom:1px solid var(--border);cursor:grab}
+.layoutItem.dropHere{background:var(--bg3);outline:2px solid var(--accent)}
+.signed .layoutItem :is(label,button,select){margin:0;font-size:14px}
+.signed .layoutItem label{display:flex;align-items:center;gap:7px;cursor:pointer}
+.layoutItem label span{cursor:grab;font-size:21px;color:var(--text2)}
+.signed .layoutItem button{padding:8px;min-width:38px;min-height:40px;margin-left:3px;width:auto}
+.signed .layoutItem select{width:100%;padding:8px 5px}
+@media(max-width:1200px){
+.layoutLine{grid-template-columns:minmax(0,1fr)!important}
+.layoutPreview .widgetSlot{min-height:30px}
+}
+@media(max-width:1000px){
+.signed .displayCols{display:block}
+}
+@media(max-width:540px){
+.layoutItem{grid-template-columns:1fr auto}
+.layoutItem label{grid-column:1/-1}
+.signed .layoutItem button{min-width:44px;min-height:44px}
+}

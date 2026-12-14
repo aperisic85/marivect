@@ -1,8 +1,8 @@
-# Marivect 0.11.0
+# Marivect 0.12.0
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
 
-## Sučelje 0.11.0
+## Sučelje 0.12.0
 
 Navigacija je na vrhu. Na širinama do 1200 px otvori je gumbom ☰ desno. Klikom na ikonu korisnika pristupaš odabiru organizacije i odjavi.
 
@@ -10,10 +10,15 @@ Traka ispod navigacije otvara alarme. Operativni pregled prikazuje prioritetne a
 
 ### Prilagodba prikaza po organizaciji
 
-Prijavi se kao administrator organizacije. Klikni ikonu korisnika, provjeri aktivnu organizaciju i odaberi **Prilagodba prikaza**.
+Prijavi se kao administrator organizacije. Provjeri aktivnu organizaciju i odaberi **Pregled → Uredi prikaz** ili **Račun → Prilagodba prikaza**.
+
+Za nadogradnju s 0.11.0 pokreni `git pull --ff-only origin master` i `sudo docker compose up -d --build`. Postojeći odabir vidljivosti ostaje sačuvan. Nema nove migracije ni izmjena u `.env`.
 
 1. Unesi naziv za navigaciju, odaberi boju i po želji učitaj logotip (PNG, JPEG ili WebP do 3 MB). Preglednik smanjuje sliku na najviše 64 × 64 px. Službeni naziv organizacije ostaje isti.
-2. Uključi barem jedan dio operativnog pregleda. Možeš birati sažetak objekata, prioritetne alarme, probleme s prijamom i lokacije. Traka alarma ostaje dostupna.
+2. Uključi barem jedan dio operativnog pregleda. Možeš birati sažetak objekata, prioritetne alarme, probleme s prijamom, lokacije i kartu objekata. Traka alarma ostaje dostupna.
+   - Povuci redak na željeno mjesto ili upotrijebi strelice. Pregled rasporeda odmah pokazuje rezultat.
+   - Na širokom zaslonu odaberi trećinu, dvije trećine ili cijeli red. Alarmima i sažetku trebaju najmanje dvije trećine. Blokovi koji stanu u isti red dijele prostor u odabranom omjeru. Samostalni blok zauzima cijeli red.
+   - Do 1200 px blokovi se slažu jedan ispod drugog. **Vrati zadani raspored** vraća samo raspored i vidljivost blokova. Karta je početno isključena.
 3. Za svaki ključ kanala odaberi prikaz kartice i stupca u tablici uređaja. Strelicama mijenjaš redoslijed stupaca i kartica unutar grupe. Analogni kanali podržavaju automatski prikaz ili 0–6 decimala. Digitalni zadržavaju 0/1.
 4. Odaberi **Spremi prikaz**. Za poništavanje prilagodbi odaberi **Vrati zadano**, a zatim spremi.
 

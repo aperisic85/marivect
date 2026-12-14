@@ -294,6 +294,12 @@ struct DisplayConfig {
     alarms: bool,
     reception: bool,
     sites: bool,
+    #[serde(default)]
+    map: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    order: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    widths: Option<std::collections::BTreeMap<String, u8>>,
     channels: Vec<DisplayChannel>,
 }
 
@@ -337,10 +343,20 @@ async fn save_display(
 ) -> Result<StatusCode, ApiError> {
     registry::admin(&db, &headers, tenant).await?;
     let mut keys = std::collections::HashSet::new();
-    if input.name.chars().count() > 40 || input.name.chars().any(char::is_control)
+    let widgets = ["stats", "alarms", "reception", "sites", "map"];
+    let bad_order = input.order.as_ref().is_some_and(|order| {
+        order.len() != widgets.len() || widgets.iter().any(|&id| !order.iter().any(|s| s.as_str() == id))
+    });
+    let bad_widths = input.widths.as_ref().is_some_and(|widths| {
+        widths.len() != widgets.len() || widgets.iter().any(|&id| {
+            let min = if matches!(id, "stats" | "alarms") { 2 } else { 1 };
+            !widths.get(id).is_some_and(|n| (min..=3).contains(n))
+        })
+    });
+    if bad_order || bad_widths || input.name.chars().count() > 40 || input.name.chars().any(char::is_control)
         || input.color.len() != 7 || !input.color.starts_with('#')
         || !input.color[1..].bytes().all(|b| b.is_ascii_hexdigit())
-        || !(input.stats || input.alarms || input.reception || input.sites)
+        || !(input.stats || input.alarms || input.reception || input.sites || input.map)
         || input.logo.len() > 65536
         || (!input.logo.is_empty() && !input.logo.starts_with("data:image/png;base64,iVBORw0KGgo"))
         || input.channels.len() > 4096

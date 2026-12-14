@@ -3,10 +3,56 @@ import {useQuery} from '@tanstack/react-query'
 import './display.css'
 
 type Rule={key:string;card:boolean;column:boolean;decimals:number|null}
-export const defaults={name:'',logo:'',color:'#102839',stats:true,alarms:true,reception:true,sites:true,channels:[] as Rule[]}
+const widgets={stats:'Sažetak objekata',alarms:'Prioritetni alarmi',reception:'Problemi s prijamom',sites:'Lokacije',map:'Karta objekata'}
+type Widget=keyof typeof widgets
+const order=Object.keys(widgets) as Widget[]
+const widths:Record<Widget,number>={stats:3,alarms:2,reception:1,sites:3,map:3}
+export const defaults={name:'',logo:'',color:'#102839',stats:true,alarms:true,reception:true,sites:true,map:false,order,widths,channels:[] as Rule[]}
 export type Config=typeof defaults
 export const Display=createContext(defaults)
-const widgets={stats:'Sažetak objekata',alarms:'Prioritetni alarmi',reception:'Problemi s prijamom',sites:'Lokacije'}
+
+export function WidgetGrid({config,children,preview=false}:{config:Config;children:Record<Widget,React.ReactNode>;preview?:boolean}){
+ const rows:Widget[][]=[]
+ let remaining=0
+ for(const id of config.order){
+  if(!config[id])continue
+  const size=config.widths[id]
+  if(size>remaining){rows.push([]);remaining=3}
+  rows[rows.length-1].push(id)
+  remaining-=size
+ }
+ return <div className={preview?'layoutPreview':'layoutGrid'}>
+ {rows.map(row=><div key={row.join('-')} className="layoutLine" style={{gridTemplateColumns:row.map(id=>'minmax(0,'+config.widths[id]+'fr)').join(' ')}}>
+ {row.map(id=><div key={id} className={'widgetSlot slot-'+id+(row.length>1?' shared':'')}>{children[id]}</div>)}
+ </div>)}</div>
+}
+
+function LayoutEditor({draft,patch}:{draft:Config;patch:(value:Partial<Config>)=>void}){
+ const [drag,setDrag]=useState<Widget|null>(null)
+ const [over,setOver]=useState<Widget|null>(null)
+ function move(id:Widget,to:number){
+  const next=draft.order.filter(k=>k!==id)
+  next.splice(to,0,id)
+  patch({order:next})
+ }
+ function clear(){setDrag(null);setOver(null)}
+ return <>
+ <p className="hint">Povuci redak ili koristi strelice. Širina vrijedi na velikim zaslonima. Samostalni blok popunjava red.</p>
+ {draft.order.map((id,i)=><div key={id} className={'layoutItem'+(over===id&&drag!==id?' dropHere':'')}
+  draggable onDragStart={e=>{setDrag(id);e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',id)}}
+  onDragOver={e=>{if(drag){e.preventDefault();setOver(id)}}}
+  onDrop={e=>{e.preventDefault();if(drag)move(drag,i);clear()}} onDragEnd={clear}>
+  <label><span aria-hidden="true">⠿</span><input type="checkbox" checked={draft[id]} onChange={e=>patch({[id]:e.target.checked})}/>{widgets[id]}</label>
+  <select aria-label={'Širina · '+widgets[id]} disabled={!draft[id]} value={draft.widths[id]} onChange={e=>patch({widths:{...draft.widths,[id]:Number(e.target.value)}})}>
+   {id!=='alarms'&&id!=='stats'&&<option value={1}>⅓</option>}<option value={2}>⅔</option><option value={3}>Cijeli red</option>
+  </select>
+  <div>{[-1,1].map(n=><button type="button" className="secondary" key={n} disabled={!draft.order[i+n]} aria-label={widgets[id]+(n<0?' gore':' dolje')} onClick={()=>move(id,i+n)}>{n<0?'↑':'↓'}</button>)}</div>
+ </div>)}
+ <h3>Pregled rasporeda</h3>
+ <WidgetGrid config={draft} preview>{widgets}</WidgetGrid>
+ <button type="button" className="secondary" onClick={()=>patch({order,widths,stats:true,alarms:true,reception:true,sites:true,map:false})}>Vrati zadani raspored</button>
+ </>
+}
 const fresh=(key:string):Rule=>({key,card:true,column:true,decimals:null})
 export function arrange<T extends {key:string}>(all:T[],rules:Rule[],view:'card'|'column'){
  const index=new Map(all.map(c=>[c.key,c]))
@@ -51,7 +97,7 @@ export function DisplayEditor({config,tenant,load,save,back}:{config:Config;tena
   wait(true);fail('')
   try{await save(data);back()}catch(err){fail((err as Error).message)}finally{wait(false)}
  }
- const empty=!draft.stats&&!draft.alarms&&!draft.reception&&!draft.sites
+ const empty=!order.some(k=>draft[k])
  return <form className="displayEditor" onSubmit={submit}>
  <h1>Prilagodba prikaza</h1>
  <p>Promjene vrijede za sve korisnike ove organizacije.</p>
@@ -64,7 +110,7 @@ export function DisplayEditor({config,tenant,load,save,back}:{config:Config;tena
  <label>Boja navigacije<input type="color" value={draft.color} onChange={e=>patch({color:e.target.value})}/></label>
  </section>
  <section><h2>Operativni pregled</h2>
- {(Object.keys(widgets) as (keyof typeof widgets)[]).map(k=><label className="widgetChoice" key={k}><input type="checkbox" checked={draft[k]} onChange={e=>patch({[k]:e.target.checked})}/>{widgets[k]}</label>)}
+ <LayoutEditor draft={draft} patch={patch}/>
  <p>Traka alarma ostaje vidljiva neovisno o odabiru.</p>
  {empty&&<p role="alert">Odaberi barem jednu stavku.</p>}</section></div>
  <section><h2>Mjerni kanali i tablica</h2>
