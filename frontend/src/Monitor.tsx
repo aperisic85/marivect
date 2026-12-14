@@ -1,5 +1,5 @@
 import {nameOf} from './channelNames'
-import {Display,arrange,WidgetGrid,deviceRules} from './Display'
+import {Display,arrange,WidgetGrid,deviceRules,navigationStyle} from './Display'
 import React,{useEffect,useRef,useState} from 'react'
 import {useQuery,useQueries} from '@tanstack/react-query'
 import {LayoutDashboard,Radio,MapPin,GitCompare,Map as MapIcon,Settings,Sun,Moon,AlertTriangle,WifiOff,Wifi,ChevronRight,ArrowLeft,Search,LayoutGrid,List,Activity,TrendingUp,TrendingDown,Download,RefreshCw,Thermometer,Zap,Battery,Clock,LineChart as ChartIcon,Table2,SlidersHorizontal} from 'lucide-react'
@@ -112,7 +112,7 @@ export function Menu({page,go,viewer,count,org,account}:{org:string;account:(clo
  },[])
  const jump=(id:Page)=>{setPopup('');go(id)}
  const toggle=(s:string)=>setPopup(popup===s?'':s)
- return <div ref={bar} className={config.color==='#102839'?'topDeck':'topDeck custom'} style={{backgroundColor:config.color}}>
+ return <div ref={bar} className={config.color==='#102839'?'topDeck':'topDeck custom'} style={navigationStyle(config.color)}>
  <button className="brand" onClick={()=>jump('overview')}>{config.logo?<img src={config.logo} alt=""/>:<LighthouseIcon size={28}/>}<span>{config.name||"Marivect"}</span></button>
  <nav id="mainMenu" className={'deckLinks '+(popup==='menu'?'expanded':'')} aria-label="Glavni izbornik">
  {items.slice(0,viewer?5:8).map(([id,name,Icon])=><button key={id} aria-current={page===id?'page':undefined} onClick={()=>jump(id)}><Icon size={17}/>{name}{id==='alarms'&&count>0&&<span className="navCount">{count}</span>}</button>)}
