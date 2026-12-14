@@ -1,3 +1,4 @@
+import {nameOf} from './channelNames'
 import {Display,arrange,WidgetGrid} from './Display'
 import React,{useEffect,useRef,useState} from 'react'
 import {useQuery,useQueries} from '@tanstack/react-query'
@@ -21,7 +22,7 @@ const palette=['#1898c5','#ee9639','#26af84','#9a7ce7','#de647e','#4e79cb']
 const fmt=(n:number)=>n.toLocaleString('hr-HR',{maximumSignificantDigits:7})
 const formatted=(n:number,d?:number|null)=>d==null?fmt(n):n.toLocaleString('hr-HR',{minimumFractionDigits:d,maximumFractionDigits:d})
 const date=(t:string|number|null)=>t==null?'—':new Date(t).toLocaleString('hr-HR')
-const channelName=(c:Channel)=>c.label||c.key
+const channelName=(c:Channel)=>nameOf(c)
 const site=(d:Device)=>d.site||'Bez lokacije'
 const late=(d:Device)=>d.state==='stale'||d.state==='delayed'
 const base=(tenant:string,id:string)=>'/api/v1/tenants/'+tenant+'/devices/'+id
@@ -244,7 +245,7 @@ function Analysis(p:Props&{devices:Device[];choices:Channel[][];table:boolean;fo
  <p className="hint">{rows.length} zapisa · {Intl.DateTimeFormat().resolvedOptions().timeZone}{minutes>0?' · UTC intervali · analogni prosjek, digitalni 1 ako je barem jednom aktivan':''}</p>
  {results.some(q=>q.data?.limited)&&<p>Prikaz i izvoz obuhvaćaju do 5.000 najnovijih vremenskih redaka po uređaju. Skrati razdoblje za više detalja.</p>}
  {!valid?<p>Odaberi razdoblje do 31 dana s krajem nakon početka.</p>:results.some(q=>q.isError)?<p role="alert">Dohvat povijesti nije uspio.</p>:results.some(q=>q.isPending)?<p>Učitavam povijest…</p>:!lines.length?<p>Odaberi kanal.</p>:!rows.length?<p>Nema mjerenja za odabrano razdoblje.</p>:table?
- <div className="card measurements-table-card"><div className="table-scroll measurements-table-scroll"><table><thead><tr><th>Vrijeme</th>{lines.map((c,i)=><th key={i} title={c.key}>{title(i)}</th>)}</tr></thead><tbody>{rows.slice(-limit).reverse().map(r=><tr key={r.t}><td>{date(r.t)}</td>{lines.map((_,i)=><td key={i}>{r['v'+i]==null?'—':formatted(r['v'+i],lines[i].digital?null:precision.get(lines[i].key))}</td>)}</tr>)}</tbody></table></div>{limit<rows.length&&<button className="btn" onClick={()=>setLimit(limit+100)}>Prikaži još 100</button>}</div>:
+ <div className="card measurements-table-card"><div className="table-scroll measurements-table-scroll"><table><thead><tr><th>Vrijeme</th>{lines.map((c,i)=><th key={i} title={channelName(c)}>{title(i)}</th>)}</tr></thead><tbody>{rows.slice(-limit).reverse().map(r=><tr key={r.t}><td>{date(r.t)}</td>{lines.map((_,i)=><td key={i}>{r['v'+i]==null?'—':formatted(r['v'+i],lines[i].digital?null:precision.get(lines[i].key))}</td>)}</tr>)}</tbody></table></div>{limit<rows.length&&<button className="btn" onClick={()=>setLimit(limit+100)}>Prikaži još 100</button>}</div>:
  Array.from(new Set(lines.map(c=>c.unit))).map(unit=><div className="card pad" key={unit}><strong>{unit||'Bez jedinice'}</strong>
  <ResponsiveContainer width="100%" height={320}><LineChart data={rows} margin={{top:18,right:16,left:0,bottom:0}}><CartesianGrid stroke="var(--border)" strokeDasharray="3 4"/><XAxis dataKey="t" type="number" domain={['dataMin','dataMax']} tickFormatter={v=>new Date(v).toLocaleString('hr-HR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})} minTickGap={44}/><YAxis width={72} domain={['auto','auto']} tickFormatter={fmt}/><Tooltip labelFormatter={v=>date(Number(v))} contentStyle={{background:'var(--bg2)',border:'1px solid var(--border)'}}/><Legend/><Brush dataKey="t" height={20} tickFormatter={date} fill="var(--bg2)" stroke="var(--text2)"/>
  {lines.map((c,i)=>c.unit===unit&&<Line key={i} dataKey={'v'+i} name={title(i)} stroke={palette[i%6]} strokeWidth={2} dot={rows.length<25} connectNulls isAnimationActive={false}/>)}</LineChart></ResponsiveContainer>

@@ -12,6 +12,7 @@ use uuid::Uuid;
 pub fn routes() -> Router<PgPool> {
     Router::new()
         .route("/api/v1/tenants/{tenant}/display", get(display).put(save_display))
+        .route("/api/v1/tenants/{tenant}/display/channels", get(display_channels))
         .route("/api/v1/tenants/{tenant}/display/keys", get(display_keys))
         .route(
             "/api/v1/tenants/{tenant}/catalog",
@@ -128,6 +129,10 @@ async fn create_parameter(
 
 #[derive(Serialize, sqlx::FromRow)]
 struct Sensor {
+    #[sqlx(default)]
+    table_name: Option<String>,
+    #[sqlx(default)]
+    field_name: Option<String>,
     alarm_priority: i16,
     digital: bool,
     id: Uuid,
@@ -153,7 +158,11 @@ async fn sensors(
         return Err(ApiError(StatusCode::NOT_FOUND, "device_not_found"));
     }
     let rows: Vec<Sensor> = sqlx::query_as(
-        "SELECT id,key,unit,label,digital,alarm_priority FROM sensors WHERE tenant_id=$1 AND device_id=$2 ORDER BY key",
+        "SELECT s.id,s.key,s.unit,s.label,s.digital,s.alarm_priority,m.table_name,m.field_name
+         FROM sensors s LEFT JOIN campbell_mappings m
+           ON (m.tenant_id,m.device_id,m.sensor_id)=(s.tenant_id,s.device_id,s.id)
+         WHERE s.tenant_id=$1 AND s.device_id=$2
+         ORDER BY COALESCE(NULLIF(s.label,''),m.field_name,s.key),m.table_name,s.key",
     )
     .bind(tenant)
     .bind(device)
@@ -316,6 +325,38 @@ async fn display(
         .await?;
     tx.commit().await?;
     Ok(Json(config.unwrap_or_else(|| serde_json::json!({}))))
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+struct DisplaySource {
+    key: String,
+    label: Option<String>,
+    table_name: Option<String>,
+    field_name: Option<String>,
+    unit: String,
+    digital: bool,
+}
+
+async fn display_channels(
+    State(db): State<PgPool>,
+    headers: HeaderMap,
+    Path(tenant): Path<Uuid>,
+) -> Result<Json<Vec<DisplaySource>>, ApiError> {
+    if auth::access(&db, &headers, tenant).await?.role != "tenant_admin" {
+        return Err(ApiError(StatusCode::FORBIDDEN, "admin_required"));
+    }
+    let mut tx = tenant_tx(&db, tenant).await?;
+    let rows = sqlx::query_as(
+        "SELECT DISTINCT s.key,s.label,m.table_name,m.field_name,s.unit,s.digital
+         FROM sensors s LEFT JOIN campbell_mappings m
+           ON (m.tenant_id,m.device_id,m.sensor_id)=(s.tenant_id,s.device_id,s.id)
+         WHERE s.tenant_id=$1 ORDER BY s.key,s.label,m.table_name,m.field_name",
+    )
+    .bind(tenant)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(rows))
 }
 
 async fn display_keys(

@@ -1,3 +1,4 @@
+import {describeChannels,readable,type ChannelInfo} from './channelNames'
 import React,{createContext,useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
 import './display.css'
@@ -64,11 +65,12 @@ export function arrange<T extends {key:string}>(all:T[],rules:Rule[],view:'card'
  }
  return result.concat([...index.values()])
 }
-export function DisplayEditor({config,tenant,load,save,back}:{config:Config;tenant:string;load:()=>Promise<string[]>;save:(v:Config)=>Promise<void>;back:()=>void}){
+export function DisplayEditor({config,tenant,load,save,back}:{config:Config;tenant:string;load:()=>Promise<ChannelInfo[]>;save:(v:Config)=>Promise<void>;back:()=>void}){
  const keys=useQuery({queryKey:['tenant',tenant,'displayKeys'],queryFn:load})
  const [draft,set]=useState(config),[busy,wait]=useState(false),[error,fail]=useState('')
+ const descriptions=React.useMemo(()=>describeChannels(keys.data??[]),[keys.data])
  const known=new Set(draft.channels.map(c=>c.key))
- const rows=[...draft.channels,...(keys.data??[]).filter(k=>!known.has(k)).map(fresh)]
+ const rows=[...draft.channels,...[...descriptions.keys()].filter(k=>!known.has(k)).map(fresh)]
  const patch=(changes:Partial<Config>)=>set(old=>({...old,...changes}))
  function change(i:number,v:Partial<Rule>){patch({channels:rows.map((r,j)=>i===j?{...r,...v}:r)})}
  function move(i:number,j:number){
@@ -116,11 +118,11 @@ export function DisplayEditor({config,tenant,load,save,back}:{config:Config;tena
  <section><h2>Mjerni kanali i tablica</h2>
  <p>Pravila vrijede za isti ključ na svim uređajima. Strelicama mijenjaš redoslijed stupaca i kartica unutar grupe. Decimale vrijede za analogna mjerenja.</p>
  {keys.isPending?<p>Učitavam kanale…</p>:keys.isError?<p role="alert">Dohvat kanala nije uspio.</p>:!rows.length?<p>Još nema kanala.</p>:rows.map((r,i)=><div className="ruleRow" key={r.key}>
- <strong>{r.key}</strong>
+ <div><strong>{descriptions.get(r.key)?.name??readable(r.key)}</strong><div className="hint">{descriptions.get(r.key)?.detail??'Kanal više nije povezan'}</div></div>
  <label><input type="checkbox" checked={r.card} onChange={e=>change(i,{card:e.target.checked})}/>Kartica</label>
  <label><input type="checkbox" checked={r.column} onChange={e=>change(i,{column:e.target.checked})}/>Stupac</label>
  <label>Decimale<select value={r.decimals??''} onChange={e=>change(i,{decimals:e.target.value===''?null:Number(e.target.value)})}><option value="">Auto</option>{[0,1,2,3,4,5,6].map(n=><option key={n}>{n}</option>)}</select></label>
- <div>{[-1,1].map(n=><button type="button" className="secondary" aria-label={r.key+(n<0?' gore':' dolje')} key={n} disabled={!rows[i+n]} onClick={()=>move(i,i+n)}>{n<0?'↑':'↓'}</button>)}</div></div>)}</section>
+ <div>{[-1,1].map(n=><button type="button" className="secondary" aria-label={(descriptions.get(r.key)?.name??readable(r.key))+(n<0?' gore':' dolje')} key={n} disabled={!rows[i+n]} onClick={()=>move(i,i+n)}>{n<0?'↑':'↓'}</button>)}</div></div>)}</section>
  <div className="displayActions">{error&&<p role="alert">{error}</p>}
  <button type="button" className="secondary" onClick={()=>set(defaults)} disabled={busy}>Vrati zadano</button>
  <button type="button" className="secondary" onClick={back} disabled={busy}>Odustani</button>

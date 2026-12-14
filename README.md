@@ -1,9 +1,10 @@
-# Marivect 0.12.0
+# Marivect 0.12.1
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
 
-## Sučelje 0.12.0
+## Sučelje 0.12.1
 
+U verziji 0.12.1 popis kanala prikazuje naziv, izvornu Campbell tablicu i polje te jedinicu ili digitalni tip. Za vlastiti naziv otvori **Uređaji → Detalji → Mjerni kanali → Uredi kanal**. Interni ključ ostaje isti, pa nije potrebno ponovno otkrivanje tablica. Za nadogradnju s 0.12.0 pokreni `git pull --ff-only origin master` i `sudo docker compose up -d --build`.
 Navigacija je na vrhu. Na širinama do 1200 px otvori je gumbom ☰ desno. Klikom na ikonu korisnika pristupaš odabiru organizacije i odjavi.
 
 Traka ispod navigacije otvara alarme. Operativni pregled prikazuje prioritetne alarme i probleme s prijamom jedan uz drugi na širokom zaslonu. Na mobitelu se alarmi prikazuju kao kartice s gumbom za potvrdu. Široke tablice pomiči vodoravno unutar tablice.
