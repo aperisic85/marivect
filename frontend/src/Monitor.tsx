@@ -138,7 +138,7 @@ function SiteMap({devices,open,alarms}:{alarms:Map<string,number>;devices:Device
  const key=JSON.stringify(located.map(d=>[d.id,d.name,d.lat,d.lon,d.state,alarms.get(d.id)]))
  useEffect(()=>{if(!ref.current||!located.length)return
  const map=L.map(ref.current)
- L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map)
+ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'strict-origin-when-cross-origin',attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map)
  const groups=new Map<string,Device[]>()
  for(const d of located){const k=d.lat+','+d.lon;groups.set(k,[...groups.get(k)??[],d])}
  const bounds=L.latLngBounds([])

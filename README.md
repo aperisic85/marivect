@@ -1,4 +1,4 @@
-# Marivect 0.8.0
+# Marivect 0.8.1
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
 
@@ -301,6 +301,10 @@ sudo docker compose ps -a
 ```
 
 Verzija 0.6.1 automatski primjenjuje migraciju 0012 za predloške. Nema novih varijabli u .env. Pri prijelazu s 0.5.4 ponovno unesi Campbell vjerodajnice i uključi PULL. Prijelaz s 0.5.5 na 0.6.0 ne zahtijeva novu migraciju ni izmjene .env.
+
+## Karta i OpenStreetMap
+
+Od 0.8.1 Nginx i Leaflet koriste `strict-origin-when-cross-origin`. Za podlogu karte preglednik šalje izvorište aplikacije (protokol, naziv ili IP i port) bez putanje i parametara. Ako se pojavi poruka „Tile Usage Policy”, provjeri da vanjski reverse proxy ili preglednik ne uklanjaju zaglavlje Referer za tile.openstreetmap.org. Nakon nadogradnje s 0.8.0 dovoljno je pokrenuti `sudo docker compose up -d --build --no-deps frontend` i ponovno učitati stranicu.
 
 ## Rješavanje problema
 
