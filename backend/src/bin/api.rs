@@ -175,9 +175,9 @@ async fn latest(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let identity = authenticate(&db, &headers).await?;
     let mut tx = tenant_tx(&db, identity.tenant_id).await?;
-    let rows=sqlx::query("SELECT s.key,s.unit,l.value_number,l.observed_at,l.received_at FROM sensors s JOIN device_latest_values l ON (l.tenant_id,l.sensor_id)=(s.tenant_id,s.id) WHERE s.tenant_id=$1 AND s.device_id=$2 ORDER BY s.key LIMIT 128")
+    let rows=sqlx::query("SELECT s.key,s.digital,CASE WHEN s.digital THEN '' ELSE s.unit END AS unit,channel_value(l.value_number,s.digital) AS value_number,l.observed_at,l.received_at FROM sensors s JOIN device_latest_values l ON (l.tenant_id,l.sensor_id)=(s.tenant_id,s.id) WHERE s.tenant_id=$1 AND s.device_id=$2 ORDER BY s.key LIMIT 128")
         .bind(identity.tenant_id).bind(identity.device_id).fetch_all(&mut *tx).await?;
-    let values:Vec<_>=rows.iter().map(|r|serde_json::json!({"key":r.get::<String,_>("key"),"unit":r.get::<String,_>("unit"),"value":r.get::<f64,_>("value_number"),"observed_at":r.get::<chrono::DateTime<chrono::Utc>,_>("observed_at"),"received_at":r.get::<chrono::DateTime<chrono::Utc>,_>("received_at"),"quality":"unknown"})).collect();
+    let values:Vec<_>=rows.iter().map(|r|serde_json::json!({"digital":r.get::<bool,_>("digital"),"key":r.get::<String,_>("key"),"unit":r.get::<String,_>("unit"),"value":r.get::<f64,_>("value_number"),"observed_at":r.get::<chrono::DateTime<chrono::Utc>,_>("observed_at"),"received_at":r.get::<chrono::DateTime<chrono::Utc>,_>("received_at"),"quality":"unknown"})).collect();
     tx.commit().await?;
     Ok(Json(
         serde_json::json!({"tenant_id":identity.tenant_id,"device_id":identity.device_id,"measurements":values}),

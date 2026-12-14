@@ -62,7 +62,7 @@ async fn run(db: &PgPool, job: &Job) -> anyhow::Result<()> {
     communication::lock_device(&mut tx, *t, *d).await?;
     sqlx::query("SELECT 1 FROM campbell_tables WHERE tenant_id=$1 AND device_id=$2 AND table_name=$3 AND lease=$4 FOR UPDATE")
  .bind(t).bind(d).bind(name).bind(lease).fetch_one(&mut *tx).await?;
-    let fields:Vec<(String,String,Uuid)>=sqlx::query_as("SELECT field_name,unit,sensor_id FROM campbell_mappings m JOIN sensors s ON (s.tenant_id,s.device_id,s.id)=(m.tenant_id,m.device_id,m.sensor_id) WHERE m.tenant_id=$1 AND m.device_id=$2 AND m.table_name=$3")
+    let fields:Vec<(String,String,Uuid,bool)>=sqlx::query_as("SELECT field_name,unit,sensor_id,s.digital FROM campbell_mappings m JOIN sensors s ON (s.tenant_id,s.device_id,s.id)=(m.tenant_id,m.device_id,m.sensor_id) WHERE m.tenant_id=$1 AND m.device_id=$2 AND m.table_name=$3")
  .bind(t).bind(d).bind(name).fetch_all(&mut *tx).await?;
     ensure!(!fields.is_empty(), "no mapping");
     for f in &mut data.head.fields {
@@ -83,7 +83,11 @@ async fn run(db: &PgPool, job: &Job) -> anyhow::Result<()> {
         if inserted.rows_affected() == 0 {
             continue;
         }
-        for (field, unit, sensor) in &fields {
+        for (field, unit, sensor, digital) in &fields {
+            let unit = if *digital {
+                data.head.fields.iter().find(|f| f.name == *field)
+                    .and_then(|f| f.units.as_deref()).unwrap_or_default()
+            } else { unit.as_str() };
             let value = data.numeric(row, field, unit)?;
             sqlx::query("INSERT INTO measurements(tenant_id,device_id,sensor_id,event_id,observed_at,value_number) VALUES($1,$2,$3,$4,$5,$6)")
  .bind(t).bind(d).bind(sensor).bind(event).bind(time).bind(value).execute(&mut *tx).await?;

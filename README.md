@@ -1,4 +1,4 @@
-# Marivect 0.7.0
+# Marivect 0.7.1
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
 
@@ -224,6 +224,15 @@ Pokreni blok i upiši UUID postojeće organizacije. Za drugu ulogu promijeni vri
 ```
 
 Ako korisnik već postoji, alat zahtijeva njegovu postojeću lozinku i ažurira ulogu za odabranu organizaciju. Za novu organizaciju koristi korak 5.
+
+## Analogni i digitalni kanali
+
+Verzija 0.7.1 dodaje automatsku migraciju 0013. Postojeći kanali ostaju analogni dok im administrator ne promijeni vrstu u **Uređaji → Detalji → Mjerni kanali → Uredi kanal**. Nema izmjena u .env.
+
+- Kod ručnog dodavanja odaberi vrstu kanala. Za brzi unos pri registraciji uređaja koristi npr. `napon,V` i `alarm,digital`, svaki u posebnom retku.
+- Kod Campbell uvoza klikni **Učitaj parametre** i odaberi **Digitalni (0/1)** za alarmna polja. Provjeri ciljni kanal i spremi profil. Vrsta se prenosi novim predlošcima. Za ažuriranje starog predloška spremi ga ponovno pod istim nazivom.
+- Analogni kanali zadržavaju vrijednost i pripadajuću jedinicu. Digitalni prikazuju 1 za vrijednost strogo veću od 0,5 i 0 za vrijednost manju ili jednaku 0,5. Nedostajući podatak ostaje prazan. Vrsta se ne određuje automatski prema rasponu 0–1.
+- Digitalna stanja prikazuju se bez jedinice, grafova i usporedbi. U zbirnoj tablici i CSV-u digitalni kanal ima vrijednost 1 ako je barem jedan uzorak u intervalu bio aktivan. Analogni kanali koriste prosjek. Baza zadržava izvorna mjerenja pa promjena vrste utječe i na prikaz povijesti. Za PUSH zadrži izvornu jedinicu protokola, odnosno prazan niz za novi digitalni kanal bez jedinice.
 
 ## Pregled mjerenja
 

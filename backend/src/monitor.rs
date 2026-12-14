@@ -61,7 +61,7 @@ async fn history(
     let mut tx = tenant_tx(&db, tenant).await?;
     let end = Utc::now();
     let start = end - chrono::Duration::hours(i64::from(range.hours));
-    let points:Vec<Value>=sqlx::query_scalar("SELECT jsonb_build_array(m.observed_at,m.value_number)
+    let points:Vec<Value>=sqlx::query_scalar("SELECT jsonb_build_array(m.observed_at,channel_value(m.value_number,s.digital))
  FROM measurements m JOIN sensors s ON (s.tenant_id,s.device_id,s.id)=(m.tenant_id,m.device_id,m.sensor_id)
  WHERE m.tenant_id=$1 AND m.device_id=$2 AND s.key=$3 AND m.observed_at BETWEEN $4 AND $5
  ORDER BY m.observed_at DESC,m.id DESC LIMIT 5001")
@@ -98,13 +98,13 @@ async fn series(
         "WITH samples AS (
             SELECT CASE WHEN $5::integer=0 THEN m.observed_at
               ELSE date_bin(make_interval(mins=>greatest(1,$5)),m.observed_at,'2000-01-01 00:00:00+00'::timestamptz)
-              END AS stamp, s.key, m.value_number, m.id
+              END AS stamp, s.key, s.digital, channel_value(m.value_number,s.digital) AS value_number, m.id
             FROM measurements m JOIN sensors s
               ON (s.tenant_id,s.device_id,s.id)=(m.tenant_id,m.device_id,m.sensor_id)
             WHERE m.tenant_id=$1 AND m.device_id=$2 AND m.observed_at >= $3 AND m.observed_at < $4
         ), grouped AS (
             SELECT stamp,key, CASE WHEN $5=0 THEN (array_agg(value_number ORDER BY id DESC))[1]
-                ELSE avg(value_number) END AS value FROM samples GROUP BY stamp,key
+                WHEN digital THEN max(value_number) ELSE avg(value_number) END AS value FROM samples GROUP BY stamp,key,digital
         )
         SELECT jsonb_build_array(stamp,jsonb_object_agg(key,value)) FROM grouped
         GROUP BY stamp ORDER BY stamp DESC LIMIT 5001",

@@ -126,6 +126,7 @@ async fn create_parameter(
 
 #[derive(Serialize, sqlx::FromRow)]
 struct Sensor {
+    digital: bool,
     id: Uuid,
     key: String,
     unit: String,
@@ -149,7 +150,7 @@ async fn sensors(
         return Err(ApiError(StatusCode::NOT_FOUND, "device_not_found"));
     }
     let rows: Vec<Sensor> = sqlx::query_as(
-        "SELECT id,key,unit,label FROM sensors WHERE tenant_id=$1 AND device_id=$2 ORDER BY key",
+        "SELECT id,key,unit,label,digital FROM sensors WHERE tenant_id=$1 AND device_id=$2 ORDER BY key",
     )
     .bind(tenant)
     .bind(device)
@@ -162,6 +163,8 @@ async fn sensors(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SensorInput {
+    #[serde(default)]
+    digital: bool,
     key: String,
     label: String,
     unit: String,
@@ -202,7 +205,7 @@ async fn add_sensor(
         return Err(ApiError(StatusCode::CONFLICT, "sensor_limit"));
     }
     let sensor = sqlx::query_as(
-        "INSERT INTO sensors(id,tenant_id,device_id,key,unit,label) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,key,unit,label",
+        "INSERT INTO sensors(id,tenant_id,device_id,key,unit,label,digital) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,key,unit,label,digital",
     )
     .bind(Uuid::new_v4())
     .bind(tenant)
@@ -210,6 +213,7 @@ async fn add_sensor(
     .bind(input.key)
     .bind(input.unit)
     .bind(input.label.trim())
+    .bind(input.digital)
     .fetch_one(&mut *tx)
     .await
     .map_err(conflict)?;
@@ -220,6 +224,7 @@ async fn add_sensor(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Rename {
+    digital: Option<bool>,
     label: String,
 }
 
@@ -235,11 +240,12 @@ async fn rename_sensor(
     }
     let mut tx = tenant_tx(&db, tenant).await?;
     let result =
-        sqlx::query("UPDATE sensors SET label=$4 WHERE tenant_id=$1 AND device_id=$2 AND id=$3")
+        sqlx::query("UPDATE sensors SET label=$4,digital=COALESCE($5,digital) WHERE tenant_id=$1 AND device_id=$2 AND id=$3")
             .bind(tenant)
             .bind(device)
             .bind(sensor)
             .bind(input.label.trim())
+            .bind(input.digital)
             .execute(&mut *tx)
             .await?;
     if result.rows_affected() == 0 {

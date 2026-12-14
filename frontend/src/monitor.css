@@ -81,3 +81,9 @@ main.signed{margin:0;padding:0 14px 90px}
 .dl .objects-filters select{width:100%}
 .dl .pad{padding:12px}
 }
+.dl .bit{padding:14px;display:grid;gap:8px;overflow-wrap:anywhere;--state:var(--text2)}
+.dl .bit.on{--state:var(--danger);border-color:var(--danger);background:color-mix(in srgb,var(--danger) 6%,var(--bg2))}
+.dl .bit.off{--state:var(--success)}
+.dl .bit div{display:flex;align-items:center;gap:8px;font-weight:700;color:var(--state)}
+.dl .bit i{width:10px;height:10px;border-radius:50%;background:currentColor}
+.dl .bit time{font-size:11px;color:var(--text2)}

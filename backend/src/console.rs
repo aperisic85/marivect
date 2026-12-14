@@ -68,9 +68,9 @@ async fn latest(
     if !exists {
         return Err(ApiError(StatusCode::NOT_FOUND, "device_not_found"));
     }
-    let rows=sqlx::query("SELECT s.key,s.unit,s.label,l.value_number,l.observed_at,l.received_at FROM sensors s LEFT JOIN device_latest_values l ON (l.tenant_id,l.sensor_id)=(s.tenant_id,s.id) WHERE s.tenant_id=$1 AND s.device_id=$2 ORDER BY s.key LIMIT 128")
+    let rows=sqlx::query("SELECT s.key,s.digital,CASE WHEN s.digital THEN '' ELSE s.unit END AS unit,s.label,channel_value(l.value_number,s.digital) AS value_number,l.observed_at,l.received_at FROM sensors s LEFT JOIN device_latest_values l ON (l.tenant_id,l.sensor_id)=(s.tenant_id,s.id) WHERE s.tenant_id=$1 AND s.device_id=$2 ORDER BY s.key LIMIT 128")
  .bind(tenant).bind(device).fetch_all(&mut *tx).await?;
-    let readings:Vec<_>=rows.iter().map(|r|serde_json::json!({"key":r.get::<String,_>("key"),"label":r.get::<Option<String>,_>("label"),"unit":r.get::<String,_>("unit"),"value":r.get::<Option<f64>,_>("value_number"),"observed_at":r.get::<Option<chrono::DateTime<chrono::Utc>>,_>("observed_at"),"received_at":r.get::<Option<chrono::DateTime<chrono::Utc>>,_>("received_at"),"quality":"unknown"})).collect();
+    let readings:Vec<_>=rows.iter().map(|r|serde_json::json!({"digital":r.get::<bool,_>("digital"),"key":r.get::<String,_>("key"),"label":r.get::<Option<String>,_>("label"),"unit":r.get::<String,_>("unit"),"value":r.get::<Option<f64>,_>("value_number"),"observed_at":r.get::<Option<chrono::DateTime<chrono::Utc>>,_>("observed_at"),"received_at":r.get::<Option<chrono::DateTime<chrono::Utc>>,_>("received_at"),"quality":"unknown"})).collect();
     tx.commit().await?;
     Ok(Json(
         serde_json::json!({"device_id":device,"measurements":readings}),
@@ -79,6 +79,8 @@ async fn latest(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct NewSensor {
+    #[serde(default)]
+    digital: bool,
     key: String,
     unit: String,
 }
@@ -128,12 +130,13 @@ async fn create(
     sqlx::query("INSERT INTO devices(id,tenant_id,name,capabilities) VALUES($1,$2,$3,ARRAY['telemetry.push'])")
  .bind(id).bind(tenant).bind(input.name.trim()).execute(&mut *tx).await?;
     for s in input.sensors {
-        sqlx::query("INSERT INTO sensors(id,tenant_id,device_id,key,unit) VALUES($1,$2,$3,$4,$5)")
+        sqlx::query("INSERT INTO sensors(id,tenant_id,device_id,key,unit,digital) VALUES($1,$2,$3,$4,$5,$6)")
             .bind(Uuid::new_v4())
             .bind(tenant)
             .bind(id)
             .bind(s.key)
             .bind(s.unit)
+            .bind(s.digital)
             .execute(&mut *tx)
             .await?;
     }
@@ -158,10 +161,12 @@ mod tests {
             name: "Device".into(),
             sensors: vec![
                 NewSensor {
+                    digital: false,
                     key: "a".into(),
                     unit: "V".into(),
                 },
                 NewSensor {
+                    digital: false,
                     key: "a".into(),
                     unit: "V".into(),
                 },

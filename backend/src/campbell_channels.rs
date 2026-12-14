@@ -21,6 +21,7 @@ pub fn routes() -> Router<PgPool> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Field {
+    digital: Option<bool>,
     key: Option<String>,
     label: Option<String>,
     name: String,
@@ -36,6 +37,7 @@ pub(crate) struct Input {
 
 #[derive(Serialize, sqlx::FromRow)]
 struct Mapping {
+    digital: bool,
     table_name: String,
     field_name: String,
     sensor_id: Uuid,
@@ -56,7 +58,7 @@ async fn list(
     let member = auth::access(&db, &headers, tenant).await?;
     let mut tx = tenant_tx(&db, tenant).await?;
     let rows: Vec<Mapping> = sqlx::query_as(
-        "SELECT m.table_name,m.field_name,m.sensor_id,s.key,s.unit FROM campbell_mappings m JOIN sensors s ON (s.tenant_id,s.device_id,s.id)=(m.tenant_id,m.device_id,m.sensor_id) WHERE m.tenant_id=$1 AND m.device_id=$2 ORDER BY m.table_name,m.field_name",
+        "SELECT m.table_name,m.field_name,m.sensor_id,s.key,s.unit,s.digital FROM campbell_mappings m JOIN sensors s ON (s.tenant_id,s.device_id,s.id)=(m.tenant_id,m.device_id,m.sensor_id) WHERE m.tenant_id=$1 AND m.device_id=$2 ORDER BY m.table_name,m.field_name",
     )
     .bind(tenant)
     .bind(device)
@@ -135,8 +137,12 @@ pub(crate) async fn apply(
         .fetch_optional(&mut **tx)
         .await?;
         let sensor = if let Some((id, unit)) = existing {
-            if unit != field.unit {
+            if unit != field.unit && !field.digital.unwrap_or(false) {
                 return Err(ApiError(StatusCode::CONFLICT, "campbell_unit_conflict"));
+            }
+            if let Some(digital) = field.digital {
+                sqlx::query("UPDATE sensors SET digital=$4 WHERE tenant_id=$1 AND device_id=$2 AND id=$3")
+                    .bind(tenant).bind(device).bind(id).bind(digital).execute(&mut **tx).await?;
             }
             id
         } else {
@@ -145,7 +151,7 @@ pub(crate) async fn apply(
             }
             let id = Uuid::new_v4();
             sqlx::query(
-                "INSERT INTO sensors(id,tenant_id,device_id,key,unit,label) VALUES($1,$2,$3,$4,$5,$6)",
+                "INSERT INTO sensors(id,tenant_id,device_id,key,unit,label,digital) VALUES($1,$2,$3,$4,$5,$6,$7)",
             )
             .bind(id)
             .bind(tenant)
@@ -153,6 +159,7 @@ pub(crate) async fn apply(
             .bind(key)
             .bind(&field.unit)
             .bind(field.label.as_ref().unwrap_or(&field.name))
+            .bind(field.digital.unwrap_or(false))
             .execute(&mut **tx)
             .await?;
             count += 1;

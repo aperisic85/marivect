@@ -8,7 +8,7 @@ import './datalog.css'
 import './monitor.css'
 
 type Device={id:string;name:string;site:string|null;model:string|null;last:string|null;period:number|null;state:keyof typeof states;lat:number|null;lon:number|null}
-type Channel={key:string;label:string|null;unit:string;value:number|null;observed_at:string|null;received_at:string|null}
+type Channel={digital:boolean;key:string;label:string|null;unit:string;value:number|null;observed_at:string|null;received_at:string|null}
 type Series={rows:[string,Record<string,number>][];limited:boolean}
 type RequestFn=<T>(path:string,options?:RequestInit,signal?:AbortSignal)=>Promise<T>
 type Props={tenant:string;request:RequestFn;manage?:(id:string)=>void}
@@ -148,15 +148,17 @@ function Detail(p:Props&{d:Device;back:()=>void}){
  const {d,back}=p
  const q=useQuery(latest(p,d.id))
  const channels=q.data?.measurements??[]
+ const analog=channels.filter(c=>!c.digital),digital=channels.filter(c=>c.digital).sort((a,b)=>(b.value??-1)-(a.value??-1));
  const [tab,setTab]=useState('Pregled'),[focus,setFocus]=useState('')
  const groups=new Map<string,Channel[]>()
- for(const c of channels){const title=/^(v|a|ma|mv|w|wh|ah|kw|mah)$/i.test(c.unit)?'Energija':/^(°c|%|hpa|m\/s|mm|°|bar)$/i.test(c.unit)?'Okoliš':'Mjerenja';groups.set(title,[...groups.get(title)??[],c])}
+ for(const c of analog){const title=/^(v|a|ma|mv|w|wh|ah|kw|mah)$/i.test(c.unit)?'Energija':/^(°c|%|hpa|m\/s|mm|°|bar)$/i.test(c.unit)?'Okoliš':'Mjerenja';groups.set(title,[...groups.get(title)??[],c])}
  return <div className="object-detail"><div className="detail-header"><button className="back-link" onClick={back}><ArrowLeft size={16}/> Natrag</button><div className="line"><div className="detail-name-row"><h2>{d.name}</h2><Badge d={d}/></div>{p.manage&&<button className="btn" onClick={()=>p.manage?.(d.id)}><Settings size={15}/> Postavke</button>}</div><div className="detail-meta"><MapPin size={14}/>{site(d)} · {d.model||'Udaljeni uređaj'} <Clock size={14}/> Zadnji prijam {date(d.last)}</div></div>
- <div className="detail-tabs">{['Pregled','Grafovi','Tablica'].map((t,i)=>{const Icon=[Activity,ChartIcon,Table2][i];return <button key={t} className={'tab-btn '+(tab===t?'active':'')} onClick={()=>setTab(t)}><Icon size={16}/>{t}</button>})}</div>
+ <div className="detail-tabs">{['Pregled','Grafovi','Tablica'].filter(t=>t!=='Grafovi'||analog.length>0).map((t,i)=>{const Icon=t==='Tablica'?Table2:[Activity,ChartIcon][i];return <button key={t} className={'tab-btn '+(tab===t?'active':'')} onClick={()=>setTab(t)}><Icon size={16}/>{t}</button>})}</div>
  {q.isPending?<p>Učitavam mjerenja…</p>:q.isError?<p role="alert">{q.error.message}</p>:!channels.length?<p>Nema povezanih kanala.</p>:<>
  {tab==='Pregled'&&<><div className="line"><span>Očekivani interval · {d.period?d.period+' s':'nije zadan'}</span><button className="btn" onClick={()=>q.refetch()}><RefreshCw size={14}/> Osvježi</button></div>
+ {digital.length>0&&<div><h3>Digitalna stanja · {digital.filter(c=>c.value===1).length} aktivno</h3><div className="metrics-grid">{digital.map(c=><div key={c.key} className={'card bit '+(c.value==null?'unknown':c.value===1?'on':'off')}><strong>{channelName(c)}</strong><div><i/>{c.value==null?'Nema podatka':c.value===1?'1 · Aktivno':'0 · Neaktivno'}</div><time>{date(c.observed_at)}</time></div>)}</div></div>}
  {Array.from(groups).map(([name,ch])=><div key={name}><h3>{name}</h3><div className="metrics-grid">{ch.map(c=>{const Icon=/^m?v$/i.test(c.unit)?Battery:/^m?a$/i.test(c.unit)?Zap:/°c/i.test(c.unit)?Thermometer:Activity;return <button className="metricLink" key={c.key} onClick={()=>{setFocus(c.key);setTab('Grafovi')}}><MetricCard icon={<Icon size={19}/>} label={channelName(c)} value={c.value} unit={c.unit}/><time>{date(c.observed_at)}</time></button>})}</div></div>)}</>}
- {tab!=='Pregled'&&<Analysis {...p} devices={[d]} choices={[channels]} table={tab==='Tablica'} focus={focus}/>}</>}
+ {tab!=='Pregled'&&<Analysis {...p} devices={[d]} choices={[tab==='Tablica'?channels:analog]} table={tab==='Tablica'} focus={focus}/>}</>}
  </div>
 }
 function Compare(p:Props&{devices:Device[]}){
@@ -164,7 +166,7 @@ function Compare(p:Props&{devices:Device[]}){
  const devices=ids.flatMap(id=>p.devices.filter(d=>d.id===id))
  const queries=useQueries({queries:devices.map(d=>latest(p,d.id))})
  return <><div className="eyebrow">Analiza</div><h2>Usporedi objekte</h2><div className="card pad"><div className="line">{devices.map(d=><button className="btn" key={d.id} onClick={()=>set(ids.filter(id=>id!==d.id))}>{d.name} ×</button>)}{ids.length<4&&<select aria-label="Dodaj objekt" value="" onChange={e=>set([...ids,e.target.value])}><option value="" disabled>Dodaj objekt ({ids.length}/4)</option>{p.devices.filter(d=>!ids.includes(d.id)).map(d=><option key={d.id} value={d.id}>{d.name} · {site(d)}</option>)}</select>}</div></div>
- {queries.some(q=>q.isError)?<p role="alert">Dohvat kanala nije uspio.</p>:devices.length<2?<p>Odaberi dva do četiri objekta.</p>:queries.every(q=>q.data)?<Analysis key={ids.join()} {...p} devices={devices} choices={queries.map(q=>q.data!.measurements)} table={false} focus=""/>:<p>Učitavam kanale…</p>}</>
+ {queries.some(q=>q.isError)?<p role="alert">Dohvat kanala nije uspio.</p>:devices.length<2?<p>Odaberi dva do četiri objekta.</p>:queries.every(q=>q.data)?<Analysis key={ids.join()} {...p} devices={devices} choices={queries.map(q=>q.data!.measurements.filter(c=>!c.digital))} table={false} focus=""/>:<p>Učitavam kanale…</p>}</>
 }
 const localInput=(ms:number)=>new Date(ms-new Date(ms).getTimezoneOffset()*60000).toISOString().slice(0,16)
 function Analysis(p:Props&{devices:Device[];choices:Channel[][];table:boolean;focus:string}){
@@ -184,7 +186,7 @@ function Analysis(p:Props&{devices:Device[];choices:Channel[][];table:boolean;fo
  const merged=new Map<number,Record<string,number>>()
  results.forEach((q,i)=>q.data?.rows.forEach(([ts,vals])=>{const t=Date.parse(ts),row=merged.get(t)??{t};lines.forEach((c,j)=>{if((!compare||j===i)&&typeof vals[c.key]==='number')row['v'+j]=vals[c.key]});if(Object.keys(row).length>1)merged.set(t,row)}))
  const rows=Array.from(merged.values()).sort((a,b)=>a.t-b.t)
- const title=(i:number)=>(compare?devices[i].name+' · ':'')+channelName(lines[i])+(lines[i].unit?' ('+lines[i].unit+')':'')
+ const title=(i:number)=>(compare?devices[i].name+' · ':'')+channelName(lines[i])+(lines[i].digital?' (0/1)':lines[i].unit?' ('+lines[i].unit+')':'')
  function csv(){
  const quote=(s:string)=>'"'+(/^[=+@\-\t\r]/.test(s)?"'":'')+s.replaceAll('"','""')+'"'
  const data=[['Vrijeme UTC',...lines.map((_,i)=>quote(title(i)))].join(';'),...rows.map(r=>[new Date(r.t).toISOString(),...lines.map((_,i)=>String(r['v'+i]??'').replace('.',','))].join(';'))]
@@ -193,11 +195,11 @@ function Analysis(p:Props&{devices:Device[];choices:Channel[][];table:boolean;fo
  if(compare&&!first)return <p>Odabrani objekti nemaju kanale sa zajedničkom mjernom jedinicom.</p>
  return <div className="analysis">
  <div className="line"><div className="range-selector">{[6,24,168,720,0].map(h=><button key={h} className={'filter-tab '+(hours===h?'active':'')} onClick={()=>{setHours(h);setLimit(100)}}>{h===0?'Od–do':h>=168?h/24+' d':h+' h'}</button>)}</div>
- <select aria-label="Rezolucija" value={minutes} onChange={e=>setMinutes(Number(e.target.value))}><option value={0}>Izvorni zapisi</option>{[10,60,1440].map((n,i)=><option key={n} value={n}>Prosjek · {['10 min','1 h','24 h'][i]}</option>)}</select>
+ <select aria-label="Rezolucija" value={minutes} onChange={e=>setMinutes(Number(e.target.value))}><option value={0}>Izvorni zapisi</option>{[10,60,1440].map((n,i)=><option key={n} value={n}>{table&&choices[0].some(c=>c.digital)?'Interval':'Prosjek'} · {['10 min','1 h','24 h'][i]}</option>)}</select>
  <button className="btn" disabled={!rows.length||!valid||results.some(r=>r.isError)} onClick={csv}><Download size={15}/> CSV</button></div>
  {!hours&&<div className="line"><label>Od<input type="datetime-local" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>Do<input type="datetime-local" value={to} onChange={e=>setTo(e.target.value)}/></label></div>}
  {compare?<div className="line">{choices.map((list,i)=><label key={i}>{devices[i].name}<select value={lines[i]?.key} onChange={e=>{const next=[...channel];next[i]=e.target.value;setChannel(next)}}>{(i?list.filter(c=>c.unit===first.unit):common).map(c=><option key={c.key} value={c.key}>{channelName(c)} · {c.unit}</option>)}</select></label>)}</div>:!table&&<div className="chpick">{choices[0].map(c=><button key={c.key} aria-pressed={keys.includes(c.key)} onClick={()=>choose(keys.includes(c.key)?keys.filter(k=>k!==c.key):[...keys,c.key])}>{channelName(c)} · {c.unit}</button>)}</div>}
- <p className="hint">{rows.length} zapisa · {Intl.DateTimeFormat().resolvedOptions().timeZone}{minutes>0?' · Prosjeci po UTC intervalima':''}</p>
+ <p className="hint">{rows.length} zapisa · {Intl.DateTimeFormat().resolvedOptions().timeZone}{minutes>0?' · UTC intervali · analogni prosjek, digitalni 1 ako je barem jednom aktivan':''}</p>
  {results.some(q=>q.data?.limited)&&<p>Prikaz i izvoz obuhvaćaju do 5.000 najnovijih vremenskih redaka po uređaju. Skrati razdoblje za više detalja.</p>}
  {!valid?<p>Odaberi razdoblje do 31 dana s krajem nakon početka.</p>:results.some(q=>q.isError)?<p role="alert">Dohvat povijesti nije uspio.</p>:results.some(q=>q.isPending)?<p>Učitavam povijest…</p>:!lines.length?<p>Odaberi kanal.</p>:!rows.length?<p>Nema mjerenja za odabrano razdoblje.</p>:table?
  <div className="card measurements-table-card"><div className="table-scroll measurements-table-scroll"><table><thead><tr><th>Vrijeme</th>{lines.map((c,i)=><th key={i} title={c.key}>{title(i)}</th>)}</tr></thead><tbody>{rows.slice(-limit).reverse().map(r=><tr key={r.t}><td>{date(r.t)}</td>{lines.map((_,i)=><td key={i}>{r['v'+i]==null?'—':fmt(r['v'+i])}</td>)}</tr>)}</tbody></table></div>{limit<rows.length&&<button className="btn" onClick={()=>setLimit(limit+100)}>Prikaži još 100</button>}</div>:

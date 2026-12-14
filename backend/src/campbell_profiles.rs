@@ -191,7 +191,7 @@ async fn save(
               'initial_records',t.initial_records,'selected',t.selected) ORDER BY t.table_name)
               FROM campbell_tables t WHERE t.tenant_id=$1 AND t.device_id=$2),'[]'::jsonb),
             'channels',COALESCE((SELECT jsonb_agg(jsonb_build_object(
-              'table',m.table_name,'name',m.field_name,'unit',s.unit,'key',s.key,'label',s.label)
+              'table',m.table_name,'name',m.field_name,'unit',s.unit,'digital',s.digital,'key',s.key,'label',s.label)
               ORDER BY m.table_name,m.field_name)
               FROM campbell_mappings m JOIN sensors s ON (s.tenant_id,s.device_id,s.id)=(m.tenant_id,m.device_id,m.sensor_id)
               WHERE m.tenant_id=$1 AND m.device_id=$2),'[]'::jsonb))
