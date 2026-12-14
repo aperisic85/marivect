@@ -1,0 +1,88 @@
+:root{--signal:#007e78;--alert:#b73035;--amber:#9a5a00;--rail:#102631;--edge:#d9e3e7}
+[data-theme=dark]{--signal:#50cdb9;--alert:#ff827f;--amber:#f2b552;--rail:#0b151d;--edge:#324451}
+body:has(.signed){font-family:Inter,"Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main.signed{padding-bottom:32px}
+.signed .toolbar{margin-bottom:14px;padding-block:10px}
+.signed .toolbar select,.signed .toolbar button{font-weight:550;border-radius:6px}
+.signed .mvNav{background:var(--rail);border:none;gap:4px;padding-inline:12px}
+.signed .mvLogo{color:white;letter-spacing:-.6px;border-color:#ffffff20;padding:18px 22px 24px;margin-bottom:20px}
+.signed .mvLogo svg{color:#60d7c9}
+.signed .mvNav button{color:#b8ced7;border-radius:7px;min-height:44px}
+.signed .mvNav button.active,.signed .mvNav button:hover{background:#21444d;color:white}
+.signed .mvNav button.active{box-shadow:inset 3px 0 #51d6bd}
+.signed .mvNav button:nth-child(6){border:0;margin-top:0;padding-top:11px}
+.signed .mvNav button:nth-child(7){margin-top:24px}
+.navCount{background:#ba303d;color:white;font-size:12px;padding:2px 8px;border-radius:12px;font-weight:700;margin-left:auto}
+.signed .dl .dashboard-header h1{font-size:25px;letter-spacing:-.7px}
+.signed .dl .dashboard-header{margin-bottom:16px}
+.signed .dl .card,.signed section,.alarmPanel{border-radius:9px;box-shadow:0 2px 5px #08253504}
+.signed .dl .stat-card{min-height:84px;padding:16px}
+.signed .dl .stat-icon{border-radius:9px}
+.signed .dl .stat-value{font-size:26px}
+.signed .dl .bit.signal{--state:var(--accent)}
+.alarmStrip{--tone:var(--signal);display:flex;align-items:center;width:100%;gap:14px;padding:12px 16px;margin:0 0 22px;background:color-mix(in srgb,var(--tone) 7%,var(--bg2));border:1px solid color-mix(in srgb,var(--tone) 24%,var(--bg2));border-left:4px solid var(--tone);color:var(--tone);font-size:14px;text-align:left;border-radius:7px}
+.alarmStrip.danger,.alarmStrip.offline{--tone:var(--alert)}
+.alarmStrip.waiting{--tone:var(--amber)}
+.alarmStrip span,.alarmStrip small{color:var(--text2);font-weight:500;font-size:13px}
+.alarmStrip b{color:var(--tone);font-size:13px}
+.alarmStrip small{margin-left:auto}
+.alarmPanel{background:var(--bg2);border:1px solid var(--edge);margin:0 0 20px;overflow:hidden;font-size:14px}
+.alarmPanel button{display:inline-flex;align-items:center;gap:6px;background:transparent;color:var(--accent);font-size:13px;padding:7px 10px}
+.alarmPanel .aHead,.aHead h2,.aTabs,.aFilters,.aEmpty,.aLevel,.confirmed,.aGrid small{display:flex;align-items:center;gap:9px}
+.aHead{justify-content:space-between;padding:15px 18px;border-bottom:1px solid var(--edge)}
+.aHead h2{font-size:17px;margin:0}
+.full .aHead h2{font-size:22px}
+.aHead h2 span,.aTabs strong{background:var(--bg3);padding:2px 8px;border-radius:6px;color:var(--text2);font-size:12px}
+.aTabs{padding:8px 14px 0;overflow:auto;border-bottom:1px solid var(--edge)}
+.aTabs button{color:var(--text2);border-radius:0;padding:10px;white-space:nowrap;border-bottom:3px solid transparent}
+.aTabs button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+.aFilters{padding:14px 18px;flex-wrap:wrap}
+.aFilters input,.aFilters select{width:auto;min-width:0;padding:9px 12px;font-size:14px}
+.aFilters input{max-width:480px;flex:1 1 270px}
+.aGrid{display:grid;grid-template-columns:115px minmax(170px,1.55fr) minmax(136px,1fr) minmax(146px,1fr) minmax(120px,1fr);align-items:center;gap:14px;padding:13px 18px;border-left:4px solid transparent;overflow-wrap:anywhere}
+.aLegend{background:var(--bg3);color:var(--text2);font-size:11px;font-weight:650;letter-spacing:.045em;text-transform:uppercase;padding-block:9px}
+.aRow{--tone:var(--alert);border-left-color:var(--tone);border-top:1px solid var(--edge);font-size:13px}
+.aRow.p1{--tone:var(--amber)}
+.aRow.ended{--tone:var(--signal)}
+.aRow.seen{border-left-color:transparent}
+.aRow:not(.seen,.ended){background:color-mix(in srgb,var(--tone) 4%,var(--bg2))}
+.aRow.p3:not(.seen,.ended){background:color-mix(in srgb,var(--tone) 9%,var(--bg2))}
+.aGrid small,.aFoot,.aEmpty{color:var(--text2);font-size:12px}
+.aGrid small{gap:4px;margin-top:4px;flex-wrap:wrap}
+.aLevel{display:inline-flex;color:var(--tone);background:color-mix(in srgb,var(--tone) 11%,var(--bg2));border-radius:5px;font-weight:650;font-size:12px;padding:4px 8px}
+.p3:not(.ended) .aLevel,.alarmPanel button.aAck{background:#b12b38;color:white}
+.aRow.ended .aAck{background:#235e68}
+.aRow .aLink{display:flex;padding:3px 0 0;text-align:left;font-weight:500}
+.aState{color:var(--tone)}
+.confirmed{gap:5px;font-weight:600;color:var(--text2)}
+.aFoot,.aEmpty,.alarmPanel [role=alert]{padding:16px 18px;margin:0}
+.aEmpty{color:var(--signal);font-size:14px}
+.signed .cb .linkGrid select+select{display:block;margin-top:5px}
+@media(min-width:901px){.alarmStrip{position:sticky;top:0;z-index:1001}}
+@media(max-width:1100px){
+.aGrid{grid-template-columns:1fr 1fr 1fr;gap:9px}.aLegend{display:none}.aGrid>div:nth-child(2){grid-column:span 2}
+}
+@media(max-width:900px){
+main.signed{padding-bottom:100px}
+.signed .mvNav button:nth-child(7){margin:0}
+.signed .mvNav button.active{box-shadow:inset 0 3px #51d6bd}
+.mvNav .navCount{position:absolute;top:4px;transform:translateX(19px)}
+}
+@media(max-width:620px){
+.alarmStrip{flex-wrap:wrap;gap:6px 10px;margin-bottom:16px}
+.alarmStrip small{margin:0;font-size:11px}
+.alarmStrip svg:last-child{display:none}
+.aGrid{grid-template-columns:1fr 1fr;padding:12px;gap:10px}
+.aGrid>div:nth-child(2){grid-row:1;grid-column:1/-1}
+.aGrid>div:last-child{grid-column:1/-1}
+.aHead{padding:12px;flex-wrap:wrap}
+.aHead h2{font-size:16px}
+.signed .dl .stat-card{padding:12px}
+}
+main:not(.signed):has(.login){max-width:100%;padding:0;min-height:100vh;background:linear-gradient(125deg,#0d2531,#15434d);display:grid;grid-template-rows:auto 1fr auto;align-items:center}
+main:not(.signed):has(.login) header{display:flex;justify-content:center;margin:0;padding:40px 18px 12px;color:#fff}
+main:not(.signed):has(.login) header .badge{margin-left:4px}
+main:not(.signed):has(.login) header p,main:not(.signed):has(.login) footer{color:#b4d7da}
+main:not(.signed) .login{width:min(440px,92%);padding:30px;margin:26px auto;border:0;border-radius:14px;color:#152f3b;box-shadow:0 12px 64px #07192050}
+main:not(.signed) .login button{background:#09695f;width:100%}
+main:not(.signed):has(.login) footer{text-align:center;padding:26px}

@@ -126,6 +126,7 @@ async fn create_parameter(
 
 #[derive(Serialize, sqlx::FromRow)]
 struct Sensor {
+    alarm_priority: i16,
     digital: bool,
     id: Uuid,
     key: String,
@@ -150,7 +151,7 @@ async fn sensors(
         return Err(ApiError(StatusCode::NOT_FOUND, "device_not_found"));
     }
     let rows: Vec<Sensor> = sqlx::query_as(
-        "SELECT id,key,unit,label,digital FROM sensors WHERE tenant_id=$1 AND device_id=$2 ORDER BY key",
+        "SELECT id,key,unit,label,digital,alarm_priority FROM sensors WHERE tenant_id=$1 AND device_id=$2 ORDER BY key",
     )
     .bind(tenant)
     .bind(device)
@@ -163,6 +164,7 @@ async fn sensors(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SensorInput {
+    alarm_priority: Option<i16>,
     #[serde(default)]
     digital: bool,
     key: String,
@@ -177,7 +179,7 @@ async fn add_sensor(
     Json(input): Json<SensorInput>,
 ) -> Result<(StatusCode, Json<Sensor>), ApiError> {
     registry::admin(&db, &headers, tenant).await?;
-    if !valid_key(&input.key) || !registry::valid_name(&input.label) || !valid_unit(&input.unit) {
+    if input.alarm_priority.is_some_and(|p| !(0..=3).contains(&p)) || !valid_key(&input.key) || !registry::valid_name(&input.label) || !valid_unit(&input.unit) {
         return Err(ApiError(StatusCode::UNPROCESSABLE_ENTITY, "invalid_sensor"));
     }
     let mut tx = tenant_tx(&db, tenant).await?;
@@ -205,7 +207,7 @@ async fn add_sensor(
         return Err(ApiError(StatusCode::CONFLICT, "sensor_limit"));
     }
     let sensor = sqlx::query_as(
-        "INSERT INTO sensors(id,tenant_id,device_id,key,unit,label,digital) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,key,unit,label,digital",
+        "INSERT INTO sensors(id,tenant_id,device_id,key,unit,label,digital,alarm_priority) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,key,unit,label,digital,alarm_priority",
     )
     .bind(Uuid::new_v4())
     .bind(tenant)
@@ -214,6 +216,7 @@ async fn add_sensor(
     .bind(input.unit)
     .bind(input.label.trim())
     .bind(input.digital)
+    .bind(input.alarm_priority.unwrap_or(2))
     .fetch_one(&mut *tx)
     .await
     .map_err(conflict)?;
@@ -224,6 +227,7 @@ async fn add_sensor(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Rename {
+    alarm_priority: Option<i16>,
     digital: Option<bool>,
     label: String,
 }
@@ -235,17 +239,18 @@ async fn rename_sensor(
     Json(input): Json<Rename>,
 ) -> Result<StatusCode, ApiError> {
     registry::admin(&db, &headers, tenant).await?;
-    if !registry::valid_name(&input.label) {
+    if !registry::valid_name(&input.label) || input.alarm_priority.is_some_and(|p| !(0..=3).contains(&p)) {
         return Err(ApiError(StatusCode::UNPROCESSABLE_ENTITY, "invalid_sensor"));
     }
     let mut tx = tenant_tx(&db, tenant).await?;
     let result =
-        sqlx::query("UPDATE sensors SET label=$4,digital=COALESCE($5,digital) WHERE tenant_id=$1 AND device_id=$2 AND id=$3")
+        sqlx::query("UPDATE sensors SET label=$4,digital=COALESCE($5,digital),alarm_priority=COALESCE($6,alarm_priority) WHERE tenant_id=$1 AND device_id=$2 AND id=$3")
             .bind(tenant)
             .bind(device)
             .bind(sensor)
             .bind(input.label.trim())
             .bind(input.digital)
+            .bind(input.alarm_priority)
             .execute(&mut *tx)
             .await?;
     if result.rows_affected() == 0 {

@@ -1,4 +1,4 @@
-# Marivect 0.7.1
+# Marivect 0.8.0
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
 
@@ -224,6 +224,21 @@ Pokreni blok i upiši UUID postojeće organizacije. Za drugu ulogu promijeni vri
 ```
 
 Ako korisnik već postoji, alat zahtijeva njegovu postojeću lozinku i ažurira ulogu za odabranu organizaciju. Za novu organizaciju koristi korak 5.
+
+## Operativni nadzor i alarmi
+
+Verzija 0.8.0 dodaje migraciju 0014 i zaseban pregled **Alarmi**. Prije nadogradnje napravi sigurnosnu kopiju. Nema novih postavki u .env.
+
+**Važno za postojeće instalacije** — digitalni kanali prema zadanim postavkama imaju prioritet Alarm. Migracija otvara događaj za svaki takav kanal čija je zadnja vrijednost veća od 0,5. Početno vrijeme tih događaja odgovara zadnjem dostupnom mjerenju. Starija povijest alarma ne rekonstruira se.
+
+1. U **Uređaji → Detalji → Mjerni kanali → Uredi kanal** odaberi Digitalni i postavi prikaz. Za signale poput uključenog napajanja odaberi **Samo stanje**. Ostali prioriteti su **Upozorenje**, **Alarm** i **Kritično**. Isto je dostupno pri dodavanju kanala i Campbell uvozu. Novi predlošci pamte prioritet.
+2. Traka na vrhu prikazuje broj aktivnih, kritičnih i nepotvrđenih alarma odabrane organizacije. Provjera se ponavlja svakih 10 sekundi dok je aplikacija u prvom planu. To je provjera baze. Stvarno kašnjenje ovisi i o učestalosti mjerenja i dohvata s uređaja.
+3. **Alarmi → Za praćenje** obuhvaća sve aktivne događaje te završene koji čekaju potvrdu. Pretraži naziv uređaja, kanal, lokaciju ili operatera i filtriraj po prioritetu. Klikom na uređaj otvori njegova mjerenja.
+4. Administrator i operater mogu potvrditi događaj. Bilježe se račun i vrijeme potvrde. Korisnik viewer ima samo pregled. Potvrda ne mijenja vrijednost na uređaju.
+5. Signal veći od 0,5 otvara događaj. Ponovljena aktivna mjerenja ne stvaraju duplikate. Prvi noviji uzorak do uključivo 0,5 zatvara ga. Prekid komunikacije ne poništava alarm. Kod postavljenog intervala kanal se označava kao zastario nakon tri intervala bez prijama. Isključenje alarma u postavkama bilježi se odvojeno od normalizacije.
+6. Povijest prikazuje sve završene nepotvrđene događaje i posljednjih 200 završenih potvrđenih. Baza zadržava starije događaje. Događaji prate promjene posljednje vrijednosti za PUSH i PULL. Naknadno pristigli stariji zapisi ne mijenjaju trenutačno stanje.
+
+Nadzor je namijenjen pregledavanju i potvrđivanju događaja. U ovoj verziji nema upravljanja opremom, zvučne dojave ni vanjskih obavijesti.
 
 ## Analogni i digitalni kanali
 

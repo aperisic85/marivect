@@ -21,6 +21,7 @@ pub fn routes() -> Router<PgPool> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Field {
+    alarm_priority: Option<i16>,
     digital: Option<bool>,
     key: Option<String>,
     label: Option<String>,
@@ -37,6 +38,7 @@ pub(crate) struct Input {
 
 #[derive(Serialize, sqlx::FromRow)]
 struct Mapping {
+    alarm_priority: i16,
     digital: bool,
     table_name: String,
     field_name: String,
@@ -58,7 +60,7 @@ async fn list(
     let member = auth::access(&db, &headers, tenant).await?;
     let mut tx = tenant_tx(&db, tenant).await?;
     let rows: Vec<Mapping> = sqlx::query_as(
-        "SELECT m.table_name,m.field_name,m.sensor_id,s.key,s.unit,s.digital FROM campbell_mappings m JOIN sensors s ON (s.tenant_id,s.device_id,s.id)=(m.tenant_id,m.device_id,m.sensor_id) WHERE m.tenant_id=$1 AND m.device_id=$2 ORDER BY m.table_name,m.field_name",
+        "SELECT m.table_name,m.field_name,m.sensor_id,s.key,s.unit,s.digital,s.alarm_priority FROM campbell_mappings m JOIN sensors s ON (s.tenant_id,s.device_id,s.id)=(m.tenant_id,m.device_id,m.sensor_id) WHERE m.tenant_id=$1 AND m.device_id=$2 ORDER BY m.table_name,m.field_name",
     )
     .bind(tenant)
     .bind(device)
@@ -97,7 +99,7 @@ pub(crate) async fn apply(
         || input.fields.is_empty()
         || input.fields.len() > 128
         || !input.fields.iter().all(|f| {
-            registry::valid_name(&f.name)
+            registry::valid_name(&f.name) && f.alarm_priority.is_none_or(|p| (0..=3).contains(&p))
                 && f.unit.len() <= 32
                 && !f.unit.chars().any(char::is_control)
                 && f.key.as_ref().is_none_or(|k| !k.is_empty() && k.len() <= 64 && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'))
@@ -141,8 +143,8 @@ pub(crate) async fn apply(
                 return Err(ApiError(StatusCode::CONFLICT, "campbell_unit_conflict"));
             }
             if let Some(digital) = field.digital {
-                sqlx::query("UPDATE sensors SET digital=$4 WHERE tenant_id=$1 AND device_id=$2 AND id=$3")
-                    .bind(tenant).bind(device).bind(id).bind(digital).execute(&mut **tx).await?;
+                sqlx::query("UPDATE sensors SET digital=$4,alarm_priority=COALESCE($5,alarm_priority) WHERE tenant_id=$1 AND device_id=$2 AND id=$3")
+                    .bind(tenant).bind(device).bind(id).bind(digital).bind(field.alarm_priority).execute(&mut **tx).await?;
             }
             id
         } else {
@@ -151,7 +153,7 @@ pub(crate) async fn apply(
             }
             let id = Uuid::new_v4();
             sqlx::query(
-                "INSERT INTO sensors(id,tenant_id,device_id,key,unit,label,digital) VALUES($1,$2,$3,$4,$5,$6,$7)",
+                "INSERT INTO sensors(id,tenant_id,device_id,key,unit,label,digital,alarm_priority) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
             )
             .bind(id)
             .bind(tenant)
@@ -160,6 +162,7 @@ pub(crate) async fn apply(
             .bind(&field.unit)
             .bind(field.label.as_ref().unwrap_or(&field.name))
             .bind(field.digital.unwrap_or(false))
+            .bind(field.alarm_priority.unwrap_or(2))
             .execute(&mut **tx)
             .await?;
             count += 1;

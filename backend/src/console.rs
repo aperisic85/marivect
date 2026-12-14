@@ -68,9 +68,9 @@ async fn latest(
     if !exists {
         return Err(ApiError(StatusCode::NOT_FOUND, "device_not_found"));
     }
-    let rows=sqlx::query("SELECT s.key,s.digital,CASE WHEN s.digital THEN '' ELSE s.unit END AS unit,s.label,channel_value(l.value_number,s.digital) AS value_number,l.observed_at,l.received_at FROM sensors s LEFT JOIN device_latest_values l ON (l.tenant_id,l.sensor_id)=(s.tenant_id,s.id) WHERE s.tenant_id=$1 AND s.device_id=$2 ORDER BY s.key LIMIT 128")
+    let rows=sqlx::query("SELECT s.key,s.digital,s.alarm_priority,CASE WHEN s.digital THEN '' ELSE s.unit END AS unit,s.label,channel_value(l.value_number,s.digital) AS value_number,l.observed_at,l.received_at FROM sensors s LEFT JOIN device_latest_values l ON (l.tenant_id,l.sensor_id)=(s.tenant_id,s.id) WHERE s.tenant_id=$1 AND s.device_id=$2 ORDER BY s.key LIMIT 128")
  .bind(tenant).bind(device).fetch_all(&mut *tx).await?;
-    let readings:Vec<_>=rows.iter().map(|r|serde_json::json!({"digital":r.get::<bool,_>("digital"),"key":r.get::<String,_>("key"),"label":r.get::<Option<String>,_>("label"),"unit":r.get::<String,_>("unit"),"value":r.get::<Option<f64>,_>("value_number"),"observed_at":r.get::<Option<chrono::DateTime<chrono::Utc>>,_>("observed_at"),"received_at":r.get::<Option<chrono::DateTime<chrono::Utc>>,_>("received_at"),"quality":"unknown"})).collect();
+    let readings:Vec<_>=rows.iter().map(|r|serde_json::json!({"alarm_priority":r.get::<i16,_>("alarm_priority"),"digital":r.get::<bool,_>("digital"),"key":r.get::<String,_>("key"),"label":r.get::<Option<String>,_>("label"),"unit":r.get::<String,_>("unit"),"value":r.get::<Option<f64>,_>("value_number"),"observed_at":r.get::<Option<chrono::DateTime<chrono::Utc>>,_>("observed_at"),"received_at":r.get::<Option<chrono::DateTime<chrono::Utc>>,_>("received_at"),"quality":"unknown"})).collect();
     tx.commit().await?;
     Ok(Json(
         serde_json::json!({"device_id":device,"measurements":readings}),

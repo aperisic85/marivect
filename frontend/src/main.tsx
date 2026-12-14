@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import './style.css';
+import {useAlarmFeed, AlarmStrip,priorities} from './Alarms';
 import {Monitor,Menu,type Page} from './Monitor';
 const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
 type Member={tenant_id:string;name:string;role:'tenant_admin'|'operator'|'viewer'};
@@ -14,7 +15,7 @@ async function api<T>(url:string,options:RequestInit={},signal?:AbortSignal):Pro
  const r=await fetch(url,{...options,signal,credentials:'same-origin'});
  if(!r.ok){const b=await r.json().catch(()=>null);const code=b?.error?.code;
  if(r.status===401&&!url.endsWith('/login')){client.removeQueries({queryKey:['tenant']});void client.invalidateQueries({queryKey:['me']});}
- const messages:Record<string,string>={channel_in_use:'Isti kanal ne može biti povezan s više polja. Provjeri odabir.',credential_error:'Provjeri ključ MARIVECT_KEY na serveru.',credentials_missing:'Ponovno unesi pristupne podatke za ovu adresu.',invalid_login:'E-mail ili lozinka nisu ispravni.',invalid_origin:'Adresa preglednika ne odgovara APP_ORIGIN postavci servera. Provjeri protokol, IP ili naziv i port.',csrf_required:'Osvježi stranicu i pokušaj ponovno.',admin_required:'Potreban je administrator.',tenant_access_denied:'Nemaš pristup organizaciji.',invalid_device:'Provjeri podatke uređaja.',duplicate_key:'Ključ već postoji.',invalid_parameter:'Provjeri parametar.',invalid_sensor:'Provjeri mjerni kanal.',invalid_interval:'Interval mora biti između 10 i 604800 sekundi.',campbell_unreachable:'Dohvat nije uspio. Provjeri DNS, port, pristupne podatke, mrežu i javnu IPv4 adresu. Privatne adrese nisu dopuštene za GUI dohvat.',campbell_table_not_found:'Prvo spremi konfiguraciju tablice.',campbell_unit_conflict:'Jedinica postojećeg kanala razlikuje se od pronađene.',invalid_discovery:'Provjeri adresu i pristupne podatke.',discovery_busy:'Dohvat je zauzet, pokušaj ponovno.',invalid_campbell_profile:'Provjeri DNS/IP adresu s portom, vremenski pomak i jedinstvene nazive tablica.',invalid_mapping:'Provjeri mapiranje; polje i kanal moraju biti jedinstveni.',sensor_limit:'Najviše 128 kanala po uređaju.',invalid_site:'Provjeri naziv i koordinate lokacije.',site_in_use:'Lokacija ima povezane uređaje. Prvo ih premjesti.',site_not_found:'Lokacija nije pronađena.',login_required:'Sesija je istekla. Prijavi se ponovno.'};
+ const messages:Record<string,string>={channel_in_use:'Isti kanal ne može biti povezan s više polja. Provjeri odabir.',alarm_changed:'Alarm je već potvrđen ili više nije dostupan.',credential_error:'Provjeri ključ MARIVECT_KEY na serveru.',credentials_missing:'Ponovno unesi pristupne podatke za ovu adresu.',invalid_login:'E-mail ili lozinka nisu ispravni.',invalid_origin:'Adresa preglednika ne odgovara APP_ORIGIN postavci servera. Provjeri protokol, IP ili naziv i port.',csrf_required:'Osvježi stranicu i pokušaj ponovno.',admin_required:'Potreban je administrator.',tenant_access_denied:'Nemaš pristup organizaciji.',invalid_device:'Provjeri podatke uređaja.',duplicate_key:'Ključ već postoji.',invalid_parameter:'Provjeri parametar.',invalid_sensor:'Provjeri mjerni kanal.',invalid_interval:'Interval mora biti između 10 i 604800 sekundi.',campbell_unreachable:'Dohvat nije uspio. Provjeri DNS, port, pristupne podatke, mrežu i javnu IPv4 adresu. Privatne adrese nisu dopuštene za GUI dohvat.',campbell_table_not_found:'Prvo spremi konfiguraciju tablice.',campbell_unit_conflict:'Jedinica postojećeg kanala razlikuje se od pronađene.',invalid_discovery:'Provjeri adresu i pristupne podatke.',discovery_busy:'Dohvat je zauzet, pokušaj ponovno.',invalid_campbell_profile:'Provjeri DNS/IP adresu s portom, vremenski pomak i jedinstvene nazive tablica.',invalid_mapping:'Provjeri mapiranje; polje i kanal moraju biti jedinstveni.',sensor_limit:'Najviše 128 kanala po uređaju.',invalid_site:'Provjeri naziv i koordinate lokacije.',site_in_use:'Lokacija ima povezane uređaje. Prvo ih premjesti.',site_not_found:'Lokacija nije pronađena.',login_required:'Sesija je istekla. Prijavi se ponovno.'};
  throw new Error(messages[code]??(r.status===429?'Previše pokušaja. Pričekaj.':`Zahtjev nije uspio (${r.status}).`));}
  return r.status===204?undefined as T:r.json();
 }
@@ -71,7 +72,7 @@ function DeviceMetadata({tenant,csrf,device,sites,admin}:{tenant:string;csrf:str
 }
 type Parameter={code:string;label:string;unit:string;builtin:boolean};
 type Catalog={parameters:Parameter[];units:string[]};
-type Sensor={digital:boolean;id:string;key:string;label:string|null;unit:string};
+type Sensor={alarm_priority:number;digital:boolean;id:string;key:string;label:string|null;unit:string};
 function ChannelFields({catalog,code,setCode,label,setLabel,unit,setUnit}:{catalog:Catalog;code:string;setCode:(v:string)=>void;label:string;setLabel:(v:string)=>void;unit:string;setUnit:(v:string)=>void}){
  return <><label>Ključ<input required pattern="[A-Za-z0-9_]{1,64}" maxLength={64} value={code} onChange={e=>setCode(e.target.value)}/></label>
  <label>Naziv<input required maxLength={120} value={label} onChange={e=>setLabel(e.target.value)}/></label>
@@ -90,17 +91,19 @@ function TypeSelect({value,change}:{value:boolean;change:(v:boolean)=>void}){
  return <select aria-label="Vrsta kanala" value={value?'digital':'analog'} onChange={e=>change(e.target.value==='digital')}><option value="analog">Analogni</option><option value="digital">Digitalni (0/1)</option></select>
 }
 function Channels({tenant,csrf,device,admin,catalog}:{tenant:string;csrf:string;device:Device;admin:boolean;catalog:Catalog}){
+ const [newPriority,setNewPriority]=useState(2);
+ const [priority,setPriority]=useState(2);
  const [digital,setDigital]=useState(false),[editDigital,setEditDigital]=useState(false);
  const path='/api/v1/tenants/'+tenant+'/devices/'+device.id+'/sensors';
  const q=useQuery<{sensors:Sensor[]}>({queryKey:['tenant',tenant,'sensors',device.id],queryFn:({signal})=>api(path,{},signal)});
  const [adding,setAdding]=useState(false),[code,setCode]=useState(''),[label,setLabel]=useState(''),[unit,setUnit]=useState(''),[preset,setPreset]=useState(''),[rename,setRename]=useState(''),[newLabel,setNewLabel]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
- async function refresh(){await client.invalidateQueries({queryKey:['tenant',tenant,'series',device.id]});await client.invalidateQueries({queryKey:['tenant',tenant,'campbell-mappings',device.id]});await client.invalidateQueries({queryKey:['tenant',tenant,'sensors',device.id]});await client.invalidateQueries({queryKey:['tenant',tenant,'device',device.id]});}
+ async function refresh(){await client.invalidateQueries({queryKey:['tenant',tenant,'alarms']});await client.invalidateQueries({queryKey:['tenant',tenant,'series',device.id]});await client.invalidateQueries({queryKey:['tenant',tenant,'campbell-mappings',device.id]});await client.invalidateQueries({queryKey:['tenant',tenant,'sensors',device.id]});await client.invalidateQueries({queryKey:['tenant',tenant,'device',device.id]});}
  return <section><div className="section-title"><h2>Mjerni kanali</h2>{admin&&<button className="secondary" onClick={()=>setAdding(!adding)}>+ Dodaj kanal</button>}</div>
  {q.isPending&&<p>Učitavam kanale…</p>}{q.isError&&<p role="alert">{q.error.message}</p>}
- {q.data?.sensors.map(s=><article key={s.id}><strong>{s.label??s.key}</strong><p>{s.key} · {s.digital?'Digitalni · 0/1':'Analogni · '+(s.unit||'bez jedinice')}</p>{admin&&<button className="secondary" onClick={()=>{setEditDigital(s.digital);setRename(s.id);setNewLabel(s.label??s.key);setError('');}}>Uredi kanal</button>}
- {admin&&rename===s.id&&<form onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');try{await api(path+'/'+s.id,{...post({label:newLabel,digital:editDigital},csrf),method:'PUT'});await refresh();setRename('');}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}><label>Naziv<input required maxLength={120} value={newLabel} onChange={e=>setNewLabel(e.target.value)}/></label><label>Vrsta kanala<TypeSelect value={editDigital} change={setEditDigital}/></label>{editDigital&&<p>Vrijednost iznad 0,5 znači aktivno stanje (1). Promjena vrijedi i za povijest.</p>}<button disabled={busy}>Spremi kanal</button><button type="button" className="secondary" onClick={()=>setRename('')}>Odustani</button></form>}</article>)}
- {admin&&adding&&<form onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');try{await api(path,post({key:code,label,unit:digital?'':unit,digital},csrf));await refresh();setAdding(false);setPreset('');setCode('');setLabel('');setUnit('');}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}>
- <label>Vrsta kanala<TypeSelect value={digital} change={setDigital}/></label>{digital?<><label>Ključ<input required pattern="[A-Za-z0-9_]{1,64}" value={code} onChange={e=>setCode(e.target.value)}/></label><label>Naziv<input required maxLength={120} value={label} onChange={e=>setLabel(e.target.value)}/></label><p className="hint">Bez jedinice. Iznad 0,5 je 1, inače 0.</p></>:<><label>Predložak<select value={preset} onChange={e=>{setPreset(e.target.value);const p=catalog.parameters.find(p=>p.code===e.target.value);if(p){setCode(p.code);setLabel(p.label);setUnit(p.unit);}else{setCode('');setLabel('');setUnit('');}}}><option value="">Ručni unos</option>{catalog.parameters.map(p=><option key={p.code} value={p.code}>{p.label} ({p.unit})</option>)}</select></label>
+ {q.data?.sensors.map(s=><article key={s.id}><strong>{s.label??s.key}</strong><p>{s.key} · {s.digital?'Digitalni · '+priorities[s.alarm_priority]:'Analogni · '+(s.unit||'bez jedinice')}</p>{admin&&<button className="secondary" onClick={()=>{setPriority(s.alarm_priority);setEditDigital(s.digital);setRename(s.id);setNewLabel(s.label??s.key);setError('');}}>Uredi kanal</button>}
+ {admin&&rename===s.id&&<form onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');try{await api(path+'/'+s.id,{...post({label:newLabel,digital:editDigital,alarm_priority:priority},csrf),method:'PUT'});await refresh();setRename('');}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}><label>Naziv<input required maxLength={120} value={newLabel} onChange={e=>setNewLabel(e.target.value)}/></label><label>Vrsta kanala<TypeSelect value={editDigital} change={setEditDigital}/></label>{editDigital&&<label>Prikaz alarma<select value={priority} onChange={e=>setPriority(Number(e.target.value))}>{priorities.map((title,n)=><option key={n} value={n}>{title}</option>)}</select></label>}{editDigital&&<p>Vrijednost iznad 0,5 znači aktivno stanje (1). Promjena vrijedi i za povijest.</p>}<button disabled={busy}>Spremi kanal</button><button type="button" className="secondary" onClick={()=>setRename('')}>Odustani</button></form>}</article>)}
+ {admin&&adding&&<form onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');try{await api(path,post({key:code,label,unit:digital?'':unit,digital,alarm_priority:newPriority},csrf));await refresh();setAdding(false);setPreset('');setCode('');setLabel('');setUnit('');}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}>
+ <label>Vrsta kanala<TypeSelect value={digital} change={setDigital}/></label>{digital?<><label>Ključ<input required pattern="[A-Za-z0-9_]{1,64}" value={code} onChange={e=>setCode(e.target.value)}/></label><label>Naziv<input required maxLength={120} value={label} onChange={e=>setLabel(e.target.value)}/></label><p className="hint">Bez jedinice. Iznad 0,5 je 1, inače 0.</p><label>Prikaz alarma<select value={newPriority} onChange={e=>setNewPriority(Number(e.target.value))}>{priorities.map((title,n)=><option key={n} value={n}>{title}</option>)}</select></label></>:<><label>Predložak<select value={preset} onChange={e=>{setPreset(e.target.value);const p=catalog.parameters.find(p=>p.code===e.target.value);if(p){setCode(p.code);setLabel(p.label);setUnit(p.unit);}else{setCode('');setLabel('');setUnit('');}}}><option value="">Ručni unos</option>{catalog.parameters.map(p=><option key={p.code} value={p.code}>{p.label} ({p.unit})</option>)}</select></label>
  <ChannelFields catalog={catalog} code={code} setCode={setCode} label={label} setLabel={setLabel} unit={unit} setUnit={setUnit}/><p className="hint">Ključ i jedinica ostaju nepromjenjivi radi postojećih podataka.</p></>}<button disabled={busy}>Spremi kanal</button></form>}
  {error&&<p role="alert">{error}</p>}</section>;
 }
@@ -144,9 +147,9 @@ type CampbellProfile = {
   pull_enabled: boolean;
 };
 type SourceField = {name:string; units:string|null; numeric?:boolean|null};
-type LinkField = SourceField & {digital:boolean;target:string; label:string; suggested?:boolean};
+type LinkField = SourceField & {alarm_priority:number;digital:boolean;target:string; label:string; suggested?:boolean};
 type Preset = {name:string; config:{tables:CampbellTable[]; timeout_seconds:number; clock_offset_minutes:number;
-  channels:{digital?:boolean;table:string;name:string;unit:string;key:string;label:string|null}[]}};
+  channels:{alarm_priority?:number;digital?:boolean;table:string;name:string;unit:string;key:string;label:string|null}[]}};
 function CampbellPanel({
   tenant,
   device,
@@ -205,7 +208,7 @@ function CampbellPanel({
           const match=matches.length===1&&f.numeric!==false?matches[0]:undefined;
           if(match)used.add(match.key);
           const previous=(Object.hasOwn(fields,table)?fields[table]:[])?.find(x=>x.name===f.name&&(x.units??'')===(f.units??''));
-          return {...f,digital:previous?.digital??mapped?.digital??match?.digital??false,target:mapped?.key??(f.numeric===false?'':previous?.target??match?.key??''),
+          return {...f,alarm_priority:previous?.alarm_priority??mapped?.alarm_priority??match?.alarm_priority??2,digital:previous?.digital??mapped?.digital??match?.digital??false,target:mapped?.key??(f.numeric===false?'':previous?.target??match?.key??''),
             label:previous?.label??f.name,suggested:!!match&&!previous&&!mapped};
         });
         setFields((old) => ({ ...old, [table]: rows }));
@@ -231,7 +234,7 @@ function CampbellPanel({
   const sensors=sensorQuery.data?.sensors??[];
   const mq = useQuery<{
     templates:Preset[];
-    mappings: { digital:boolean; table_name: string; field_name: string; sensor_id: string; key: string; unit: string }[];
+    mappings: { alarm_priority:number;digital:boolean; table_name: string; field_name: string; sensor_id: string; key: string; unit: string }[];
   }>({
     queryKey: ['tenant', tenant, 'campbell-mappings', device.id],
     queryFn: ({ signal }) => api(path + '/mappings', {}, signal),
@@ -239,8 +242,8 @@ function CampbellPanel({
   const templates=mq.data?.templates??[];
   const existing=(table:string,name:string)=>mq.data?.mappings.find(m=>m.table_name===table&&m.field_name===name);
   const links=tables.map(t=>({table:t.table_name,fields:(Object.hasOwn(fields,t.table_name)?fields[t.table_name]:[])
-    .filter(f=>f.target&&(f.target!==existing(t.table_name,f.name)?.key||f.digital!==existing(t.table_name,f.name)?.digital))
-    .map(f=>({name:f.name,digital:f.digital,unit:f.units??'',key:f.target==='+'?null:f.target,label:f.label.trim()||f.name}))}))
+    .filter(f=>f.target&&(f.target!==existing(t.table_name,f.name)?.key||f.digital!==existing(t.table_name,f.name)?.digital||f.alarm_priority!==existing(t.table_name,f.name)?.alarm_priority))
+    .map(f=>({name:f.name,digital:f.digital,alarm_priority:f.alarm_priority,unit:f.units??'',key:f.target==='+'?null:f.target,label:f.label.trim()||f.name}))}))
     .filter(t=>t.fields.length);
   const total=links.reduce((n,t)=>n+t.fields.length,0);
   function patch(table:string,index:number,change:Partial<LinkField>){
@@ -251,7 +254,7 @@ function CampbellPanel({
     if(!draft||!config)return;
     const rows:Record<string,LinkField[]>=Object.create(null);
     for(const c of config.channels){
-      (rows[c.table]??=[]).push({digital:c.digital??false,name:c.name,units:c.unit,target:c.key,label:c.label||c.name});
+      (rows[c.table]??=[]).push({alarm_priority:c.alarm_priority??2,digital:c.digital??false,name:c.name,units:c.unit,target:c.key,label:c.label||c.name});
     }
     const names=new Set(config.tables.map(t=>t.table_name));
     setTables([...tables.filter(t=>!names.has(t.table_name)),...config.tables]);
@@ -654,7 +657,7 @@ function CampbellPanel({
                 {Object.hasOwn(fields,t.table_name)&&<div className="linkGrid">
                   <div className="actions">
                   <button type="button" className="secondary" onClick={()=>setFields(old=>({...old,[t.table_name]:old[t.table_name].map(f=>f.target||f.numeric!==true?f:{...f,target:'+'})}))}>Dodaj sve brojčane kao nove</button>
-                  <button type="button" className="secondary" onClick={()=>setFields(old=>({...old,[t.table_name]:old[t.table_name].map(f=>({...f,target:existing(t.table_name,f.name)?.key??'',digital:existing(t.table_name,f.name)?.digital??false,suggested:false}))}))}>Poništi odabir</button>
+                  <button type="button" className="secondary" onClick={()=>setFields(old=>({...old,[t.table_name]:old[t.table_name].map(f=>({...f,target:existing(t.table_name,f.name)?.key??'',alarm_priority:existing(t.table_name,f.name)?.alarm_priority??2,digital:existing(t.table_name,f.name)?.digital??false,suggested:false}))}))}>Poništi odabir</button>
                   </div>
                   <p className="hint">Za alarm odaberi Digitalni (0/1). Vrijednosti iznad 0,5 daju 1. Analogni kanali zadržavaju jedinicu uređaja.</p>
                   <table><thead><tr><th>Polje</th><th>Vrsta kanala</th><th>Jedinica</th><th>Mjerni kanal</th><th>Naziv / stanje</th></tr></thead>
@@ -662,8 +665,8 @@ function CampbellPanel({
                     const mapped=existing(t.table_name,f.name);
                     const options=sensors.filter(c=>(mapped?.key===c.key||(c.digital===f.digital&&(f.digital||c.unit===(f.units??''))))&&(!mq.data?.mappings.some(m=>m.key===c.key)||mapped?.key===c.key));
                     const custom=f.target&&f.target!=='+'&&!sensors.some(c=>c.key===f.target);
-                    return <tr key={f.name}><td>{f.name}</td><td><TypeSelect value={f.digital} change={digital=>patch(t.table_name,i,{digital,target:mapped?.key??'+'})}/></td><td>{f.digital?'—':f.units||'—'}</td>
-                    <td><select aria-label={'Kanal za '+f.name} disabled={f.numeric===false} value={f.target} onChange={e=>patch(t.table_name,i,{target:e.target.value})}>
+                    return <tr key={f.name}><td>{f.name}</td><td><TypeSelect value={f.digital} change={digital=>patch(t.table_name,i,{digital,target:mapped?.key??'+'})}/>{f.digital&&<select aria-label={'Prioritet za '+f.name} value={f.alarm_priority} onChange={e=>patch(t.table_name,i,{alarm_priority:Number(e.target.value)})}>{priorities.map((title,n)=><option key={n} value={n}>{title}</option>)}</select>}</td><td>{f.digital?'—':f.units||'—'}</td>
+                    <td><select aria-label={'Kanal za '+f.name} disabled={f.numeric===false} value={f.target} onChange={e=>patch(t.table_name,i,{target:e.target.value,alarm_priority:sensors.find(c=>c.key===e.target.value)?.alarm_priority??f.alarm_priority})}>
                     {!mapped&&<option value="">Preskoči</option>}
                     <option value="+">+ Novi kanal</option>
                     {custom&&<option value={f.target}>+ Iz predloška · {f.label}</option>}
@@ -799,8 +802,10 @@ function Board({member,csrf}:{member:Member;csrf:string}){
  const openDevice=(id:string)=>{setSelected(id);setTab('values');setPage('devices');setAdding(false);};
  const [detail,select]=useState(''),[filter,setFilter]=useState(''),[location,setLocation]=useState('');
  const go=(next:Page)=>{setPage(next);setSelected('');select('');setAdding(false);setFilter('');setLocation('');window.scrollTo(0,0)};
- return <><Menu page={page} go={go} viewer={member.role==='viewer'}/>
- {['overview','objects','compare','map'].includes(page)?<Monitor tenant={tenant} request={api} page={page} go={go} selected={detail} select={select} filter={filter} setFilter={setFilter} location={location} setLocation={setLocation} manage={admin?id=>{openDevice(id);setTab('settings')}:undefined}/>:<>
+ const feed=useAlarmFeed(tenant,api,csrf,member.role==='viewer');
+ return <><Menu count={feed.active.length} page={page} go={go} viewer={member.role==='viewer'}/>
+ <AlarmStrip feed={feed} open={()=>go('alarms')}/>
+ {['overview','objects','alarms','compare','map'].includes(page)?<Monitor feed={feed} tenant={tenant} request={api} page={page} go={go} selected={detail} select={select} filter={filter} setFilter={setFilter} location={location} setLocation={setLocation} manage={admin?id=>{openDevice(id);setTab('settings')}:undefined}/>:<>
  {[q,sq,cq].filter(x=>x.isError).map((x,i)=><p key={i} role="alert">{x.error?.message}</p>)}
  {page==='sites'&&sq.data&&<Sites tenant={tenant} csrf={csrf} admin={admin} sites={sq.data.sites}/>}
  {page==='catalog'&&cq.data&&<CatalogPanel tenant={tenant} csrf={csrf} admin={admin} catalog={cq.data}/>}
@@ -826,10 +831,10 @@ function App(){
   client.removeQueries({queryKey:['tenant']});setTenant('');client.setQueryData(['me'],data);
  }
  function refresh(){client.removeQueries({queryKey:['tenant']});client.setQueryData(['me'],null);setTenant('');void client.invalidateQueries({queryKey:['me']});}
- return <main className={active?"signed":""}><header><div className="mark">M</div><div><h1>Marivect</h1><p>Nadzor udaljene opreme</p></div><span className="badge">0.7.1</span></header>
+ return <main className={active?"signed":""}><header><div className="mark">M</div><div><h1>Marivect</h1><p>Nadzor udaljene opreme</p></div><span className="badge">0.8.0</span></header>
  {me.isPending?<section role="status">Provjeravam sesiju…</section>:me.isError?<section role="alert">{me.error.message}<button onClick={()=>void me.refetch()}>Pokušaj ponovno</button></section>:!me.data?<Login done={completeLogin}/>:
  <><section className="toolbar"><div><strong>{me.data.user.email}</strong><p className="hint">{active?roles[active.role]:'Nema članstva'}</p></div><div><label htmlFor="tenant">Organizacija</label><select id="tenant" value={active?.tenant_id??''} onChange={e=>{void client.cancelQueries({queryKey:['tenant']});client.removeQueries({queryKey:['tenant']});setTenant(e.target.value);}}>{me.data.memberships.map(m=><option key={m.tenant_id} value={m.tenant_id}>{m.name}</option>)}</select></div><button className="secondary" onClick={async()=>{setError('');try{await api('/api/v1/auth/logout',post({},me.data!.user.csrf_token));refresh();}catch(e){setError((e as Error).message);}}}>Odjava</button>{error&&<p role="alert">{error}</p>}</section>
  {active?<Board key={active.tenant_id} member={active} csrf={me.data.user.csrf_token}/>:<section>Nema članstava. Administrator treba dodijeliti organizaciju.</section>}</>}
- <footer>Marivect 0.7.1 · Nadzor udaljene opreme</footer></main>;
+ <footer>Marivect 0.8.0 · Nadzor udaljene opreme</footer></main>;
 }
 createRoot(document.getElementById('root')!).render(<React.StrictMode><QueryClientProvider client={client}><App/></QueryClientProvider></React.StrictMode>);

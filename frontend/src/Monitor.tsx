@@ -6,9 +6,11 @@ import * as L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import './datalog.css'
 import './monitor.css'
+import {AlarmPanel,type Feed} from './Alarms'
+import {BellRing} from 'lucide-react'
 
 type Device={id:string;name:string;site:string|null;model:string|null;last:string|null;period:number|null;state:keyof typeof states;lat:number|null;lon:number|null}
-type Channel={digital:boolean;key:string;label:string|null;unit:string;value:number|null;observed_at:string|null;received_at:string|null}
+type Channel={alarm_priority:number;digital:boolean;key:string;label:string|null;unit:string;value:number|null;observed_at:string|null;received_at:string|null}
 type Series={rows:[string,Record<string,number>][];limited:boolean}
 type RequestFn=<T>(path:string,options?:RequestInit,signal?:AbortSignal)=>Promise<T>
 type Props={tenant:string;request:RequestFn;manage?:(id:string)=>void}
@@ -89,15 +91,15 @@ function MetricCard({
 }
 
 
-export type Page='overview'|'objects'|'compare'|'map'|'sites'|'devices'|'catalog'
-export function Menu({page,go,viewer}:{page:Page;go:(p:Page)=>void;viewer:boolean}){
+export type Page='alarms'|'overview'|'objects'|'compare'|'map'|'sites'|'devices'|'catalog'
+export function Menu({page,go,viewer,count}:{count:number;page:Page;go:(p:Page)=>void;viewer:boolean}){
  const [dark,setDark]=useState(()=>localStorage.getItem('mv-theme')==='dark')
  useEffect(()=>{document.documentElement.dataset.theme=dark?'dark':'light';localStorage.setItem('mv-theme',dark?'dark':'light')},[dark])
- const items=[['overview','Pregled',LayoutDashboard],['objects','Objekti',Radio],['compare','Usporedi',GitCompare],['map','Karta',MapIcon],['devices','Uređaji',Settings],['sites','Lokacije',MapPin],['catalog','Mjerni parametri',SlidersHorizontal]] as const
- return <nav className="mvNav"><div className="mvLogo"><LighthouseIcon size={30}/>Marivect</div>{items.slice(0,viewer?4:7).map(([id,name,Icon])=><button key={id} className={page===id?'active':''} onClick={()=>go(id)}><Icon size={18}/>{name}</button>)}<button className="theme" onClick={()=>setDark(!dark)}>{dark?<Sun size={18}/>:<Moon size={18}/>}{dark?'Svijetla':'Tamna'} tema</button></nav>
+ const items=[['overview','Pregled',LayoutDashboard],['alarms','Alarmi',BellRing],['objects','Objekti',Radio],['compare','Usporedi',GitCompare],['map','Karta',MapIcon],['devices','Uređaji',Settings],['sites','Lokacije',MapPin],['catalog','Mjerni parametri',SlidersHorizontal]] as const
+ return <nav className="mvNav"><div className="mvLogo"><LighthouseIcon size={30}/>Marivect</div>{items.slice(0,viewer?5:8).map(([id,name,Icon])=><button key={id} className={page===id?'active':''} onClick={()=>go(id)}><Icon size={18}/>{name}{id==='alarms'&&count>0&&<span className="navCount">{count}</span>}</button>)}<button className="theme" onClick={()=>setDark(!dark)}>{dark?<Sun size={18}/>:<Moon size={18}/>}{dark?'Svijetla':'Tamna'} tema</button></nav>
 }
 function Badge({d}:{d:Device}){return <span className="mvBadge" style={{color:colors[d.state]}}><i/>{states[d.state]}</span>}
-export function Monitor(p:Props&{page:Page;go:(page:Page)=>void;selected:string;select:(id:string)=>void;filter:string;setFilter:(f:string)=>void;location:string;setLocation:(v:string)=>void}){
+export function Monitor(p:Props&{feed:Feed;page:Page;go:(page:Page)=>void;selected:string;select:(id:string)=>void;filter:string;setFilter:(f:string)=>void;location:string;setLocation:(v:string)=>void}){
  const {tenant,page,go,selected,select,filter,setFilter,location,setLocation}=p
  const q=useQuery({queryKey:['tenant',tenant,'monitor'],queryFn:({signal})=>p.request<{devices:Device[]}>('/api/v1/tenants/'+tenant+'/monitor',{},signal),refetchInterval:30000})
  const [search,find]=useState(''),[cards,setCards]=useState(false)
@@ -107,29 +109,33 @@ export function Monitor(p:Props&{page:Page;go:(page:Page)=>void;selected:string;
  const visible=devices.filter(d=>matches(d,filter)&&(!location||site(d)===location)&&[d.name,d.model,d.site].join(' ').toLowerCase().includes(search.trim().toLowerCase()))
  function list(f='',s=''){go('objects');setFilter(f);setLocation(s);find('')}
  function open(d:Device){select(d.id);window.scrollTo(0,0)}
+ const alarmCount=new Map<string,number>()
+ for(const e of p.feed.active)alarmCount.set(e.device,(alarmCount.get(e.device)??0)+1)
+ const panel=(full=false,device?:string)=><AlarmPanel key={device||String(full)} feed={p.feed} full={full} device={device} open={id=>{select(id);window.scrollTo(0,0)}} all={()=>go('alarms')}/>
  const pending=devices.filter(d=>late(d)||!d.last).sort((a,b)=>Number(late(b))-Number(late(a)))
  const stats=[['','Objekata',Radio,'blue'],['receiving','Redovit prijam',Wifi,'blue'],['late','Kasni ili zastoj',AlertTriangle,'red'],['never_received','Bez podataka',WifiOff,'slate']] as const
+ if(page==='alarms'&&!selected)return <div className="dl">{panel(true)}</div>
  if(q.isPending)return <p>Učitavam objekte…</p>
  if(q.isError)return <p role="alert">{q.error.message} <button onClick={()=>q.refetch()}>Pokušaj ponovno</button></p>
- return <div className="dl">{active?<Detail key={active.id} {...p} d={active} back={()=>select('')}/>:page==='overview'?
- <div className="dashboard"><div className="dashboard-header"><div><div className="eyebrow">Nadzor uređaja</div><h1>Operativni pregled</h1><p>Lokacije i grupe · {sites.length} · {devices.filter(d=>d.state==='unconfigured').length} bez zadanog intervala</p></div><button className="live-status" onClick={()=>q.refetch()}><span className="live-dot"/>UŽIVO <span className="live-age">{new Date(q.dataUpdatedAt).toLocaleTimeString('hr-HR')}</span><RefreshCw size={13}/></button></div>
+ return <div className="dl">{active?<Detail alarms={panel(false,active.id)} key={active.id} {...p} d={active} back={()=>select('')}/>:page==='overview'?
+ <div className="dashboard"><div className="dashboard-header"><div><div className="eyebrow">Nadzor uređaja</div><h1>Operativni pregled</h1><p>Lokacije · {sites.length} · {devices.filter(d=>d.state==='unconfigured').length} bez zadanog intervala</p></div><button className="live-status" onClick={()=>q.refetch()}><span className="live-dot"/>UŽIVO <span className="live-age">{new Date(q.dataUpdatedAt).toLocaleTimeString('hr-HR')}</span><RefreshCw size={13}/></button></div>
  <div className="stat-cards">{stats.map(([f,title,Icon,c])=><button key={f} className="stat-card card" onClick={()=>list(f)}><div className={'stat-icon stat-icon-'+c}><Icon size={21}/></div><div className="stat-copy"><div className="stat-value">{devices.filter(d=>matches(d,f)).length}</div><div className="stat-label">{title}</div></div></button>)}</div>
- <div className="attention-panel card"><div className="section-title-row"><h2>Zahtijeva pažnju · {pending.length}</h2><button className="text-action" onClick={()=>list()}>Svi objekti →</button></div>
+ {panel()}<div className="attention-panel card"><div className="section-title-row"><h2>Problemi s prijamom · {pending.length}</h2><button className="text-action" onClick={()=>list()}>Svi objekti →</button></div>
  {!devices.length?<div className="pad">Još nema uređaja. {p.manage&&<button className="btn" onClick={()=>p.manage?.('')}>Otvori registar</button>}</div>:!pending.length?<div className="pad">Nema zabilježenih kašnjenja.</div>:pending.slice(0,8).map(d=><button className="attention-row" key={d.id} onClick={()=>open(d)}><span className="attention-dot" style={{background:colors[d.state]}}/><div className="attention-main"><strong>{d.name}</strong><span>{site(d)}</span></div><div className="attention-reason"><strong>Zadnji prijam</strong><span>{date(d.last)}</span></div><Badge d={d}/><ChevronRight size={17}/></button>)}</div>
  <div className="regions-header"><h2>Lokacije</h2><button className="text-action" onClick={()=>go('map')}>Otvori kartu →</button></div>
  <div className="region-grid">{sites.map(s=>{const ds=devices.filter(d=>site(d)===s),ok=ds.filter(d=>d.state==='receiving').length;return <button key={s} className="region-card card" onClick={()=>list('',s)}><div className="line"><strong>{s}</strong><ChevronRight size={16}/></div><div className="region-availability"><span>Redovit prijam</span><strong>{ok} / {ds.length}</strong></div><div className="region-progress"><div className="region-progress-fill" style={{width:100*ok/ds.length+'%',background:'var(--success)'}}/></div><div className="region-signals"><span>Kasni ili zastoj · {ds.filter(late).length}</span><span>Bez podataka · {ds.filter(d=>!d.last).length}</span></div></button>})}</div></div>
- :page==='map'?<SiteMap devices={devices} open={open}/>:page==='compare'?<Compare {...p} devices={devices}/>:
+ :page==='map'?<SiteMap alarms={alarmCount} devices={devices} open={open}/>:page==='compare'?<Compare {...p} devices={devices}/>:
  <div className="objects-page"><div className="page-header"><h2>Objekti · {visible.length}</h2><div className="filter-tabs">{[List,LayoutGrid].map((Icon,i)=><button key={i} title={i?'Kartice':'Popis'} className={'filter-tab '+(cards===!!i?'active':'')} onClick={()=>setCards(!!i)}><Icon size={17}/></button>)}</div></div>
  <div className="objects-filters"><div className="filter-search"><Search size={16} className="filter-search-icon"/><input type="search" placeholder="Naziv, model ili lokacija…" value={search} onChange={e=>find(e.target.value)}/></div>
  <select aria-label="Lokacija" value={location} onChange={e=>setLocation(e.target.value)}><option value="">Sve lokacije</option>{sites.map(s=><option key={s}>{s}</option>)}</select>
  <select aria-label="Prijam" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">Svi statusi</option><option value="late">Kasni ili zastoj</option>{Object.entries(states).map(([v,title])=><option key={v} value={v}>{title}</option>)}</select></div>
- <div className={cards?'region-grid':'operational-list card'}>{!visible.length&&<div className="pad">Nema rezultata. <button className="btn" onClick={()=>list()}>Očisti filtre</button></div>}{visible.map(d=><button key={d.id} className={cards?'card mvTile':'operational-row'} onClick={()=>open(d)}><span className="status-dot" style={{background:colors[d.state]}}/><div className="operational-main"><div className="operational-name-row"><strong>{d.name}</strong></div><div className="operational-meta"><span><MapPin size={12}/>{site(d)}</span>{d.model}</div></div><div className="operational-health"><strong>Zadnji prijam</strong><span>{date(d.last)}</span></div><div className="operational-status"><Badge d={d}/></div><ChevronRight size={18} className="operational-chevron"/></button>)}</div></div>}</div>
+ <div className={cards?'region-grid':'operational-list card'}>{!visible.length&&<div className="pad">Nema rezultata. <button className="btn" onClick={()=>list()}>Očisti filtre</button></div>}{visible.map(d=><button key={d.id} className={cards?'card mvTile':'operational-row'} onClick={()=>open(d)}><span className="status-dot" style={{background:colors[d.state]}}/><div className="operational-main"><div className="operational-name-row"><strong>{d.name}</strong></div><div className="operational-meta"><span><MapPin size={12}/>{site(d)}</span>{d.model}</div></div><div className="operational-health"><strong>Zadnji prijam</strong><span>{date(d.last)}</span></div><div className="operational-status">{alarmCount.has(d.id)&&<span className="navCount">Alarmi · {alarmCount.get(d.id)}</span>}<Badge d={d}/></div><ChevronRight size={18} className="operational-chevron"/></button>)}</div></div>}</div>
 }
-function SiteMap({devices,open}:{devices:Device[];open:(d:Device)=>void}){
+function SiteMap({devices,open,alarms}:{alarms:Map<string,number>;devices:Device[];open:(d:Device)=>void}){
  const ref=useRef<HTMLDivElement>(null)
  const located=devices.filter(d=>d.lat!=null&&d.lon!=null)
  const action=useRef(open);action.current=open
- const key=JSON.stringify(located.map(d=>[d.id,d.name,d.lat,d.lon,d.state]))
+ const key=JSON.stringify(located.map(d=>[d.id,d.name,d.lat,d.lon,d.state,alarms.get(d.id)]))
  useEffect(()=>{if(!ref.current||!located.length)return
  const map=L.map(ref.current)
  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map)
@@ -138,13 +144,13 @@ function SiteMap({devices,open}:{devices:Device[];open:(d:Device)=>void}){
  const bounds=L.latLngBounds([])
  for(const ds of groups.values()){const d=ds.find(late)??ds[0],pos=L.latLng(d.lat!,d.lon!);bounds.extend(pos)
  const box=document.createElement('div')
- for(const item of ds){const b=document.createElement('button');b.textContent=item.name+' →';b.onclick=()=>action.current(item);box.append(b)}
- L.circleMarker(pos,{radius:9,color:'#fff',weight:2,fillColor:colors[d.state],fillOpacity:1}).addTo(map).bindTooltip(()=>{const el=document.createElement('span');el.textContent=ds.map(v=>v.name).join(', ');return el}).bindPopup(box)}
+ for(const item of ds){const b=document.createElement('button');b.textContent=item.name+(alarms.has(item.id)?' · Alarmi '+alarms.get(item.id):'')+' →';b.onclick=()=>action.current(item);box.append(b)}
+ L.circleMarker(pos,{radius:9,color:'#fff',weight:2,fillColor:ds.some(v=>alarms.has(v.id))?'#e11d48':colors[d.state],fillOpacity:1}).addTo(map).bindTooltip(()=>{const el=document.createElement('span');el.textContent=ds.map(v=>v.name).join(', ');return el}).bindPopup(box)}
  map.fitBounds(bounds,{maxZoom:13,padding:[30,30]});return ()=>{map.remove()}
  },[key])
  return <><h2>Karta objekata</h2><p>{located.length} od {devices.length} uređaja ima koordinate lokacije.</p>{located.length>0&&<div className="mvMap" ref={ref}/>}</>
 }
-function Detail(p:Props&{d:Device;back:()=>void}){
+function Detail(p:Props&{alarms:React.ReactNode;d:Device;back:()=>void}){
  const {d,back}=p
  const q=useQuery(latest(p,d.id))
  const channels=q.data?.measurements??[]
@@ -153,10 +159,10 @@ function Detail(p:Props&{d:Device;back:()=>void}){
  const groups=new Map<string,Channel[]>()
  for(const c of analog){const title=/^(v|a|ma|mv|w|wh|ah|kw|mah)$/i.test(c.unit)?'Energija':/^(°c|%|hpa|m\/s|mm|°|bar)$/i.test(c.unit)?'Okoliš':'Mjerenja';groups.set(title,[...groups.get(title)??[],c])}
  return <div className="object-detail"><div className="detail-header"><button className="back-link" onClick={back}><ArrowLeft size={16}/> Natrag</button><div className="line"><div className="detail-name-row"><h2>{d.name}</h2><Badge d={d}/></div>{p.manage&&<button className="btn" onClick={()=>p.manage?.(d.id)}><Settings size={15}/> Postavke</button>}</div><div className="detail-meta"><MapPin size={14}/>{site(d)} · {d.model||'Udaljeni uređaj'} <Clock size={14}/> Zadnji prijam {date(d.last)}</div></div>
- <div className="detail-tabs">{['Pregled','Grafovi','Tablica'].filter(t=>t!=='Grafovi'||analog.length>0).map((t,i)=>{const Icon=t==='Tablica'?Table2:[Activity,ChartIcon][i];return <button key={t} className={'tab-btn '+(tab===t?'active':'')} onClick={()=>setTab(t)}><Icon size={16}/>{t}</button>})}</div>
+ {p.alarms}<div className="detail-tabs">{['Pregled','Grafovi','Tablica'].filter(t=>t!=='Grafovi'||analog.length>0).map((t,i)=>{const Icon=t==='Tablica'?Table2:[Activity,ChartIcon][i];return <button key={t} className={'tab-btn '+(tab===t?'active':'')} onClick={()=>setTab(t)}><Icon size={16}/>{t}</button>})}</div>
  {q.isPending?<p>Učitavam mjerenja…</p>:q.isError?<p role="alert">{q.error.message}</p>:!channels.length?<p>Nema povezanih kanala.</p>:<>
  {tab==='Pregled'&&<><div className="line"><span>Očekivani interval · {d.period?d.period+' s':'nije zadan'}</span><button className="btn" onClick={()=>q.refetch()}><RefreshCw size={14}/> Osvježi</button></div>
- {digital.length>0&&<div><h3>Digitalna stanja · {digital.filter(c=>c.value===1).length} aktivno</h3><div className="metrics-grid">{digital.map(c=><div key={c.key} className={'card bit '+(c.value==null?'unknown':c.value===1?'on':'off')}><strong>{channelName(c)}</strong><div><i/>{c.value==null?'Nema podatka':c.value===1?'1 · Aktivno':'0 · Neaktivno'}</div><time>{date(c.observed_at)}</time></div>)}</div></div>}
+ {digital.length>0&&<div><h3>Digitalna stanja · {digital.filter(c=>c.value===1).length} aktivno</h3><div className="metrics-grid">{digital.map(c=><div key={c.key} className={'card bit '+(c.value==null?'unknown':!c.alarm_priority?'signal':c.value===1?'on':'off')}><strong>{channelName(c)}</strong><div><i/>{c.value==null?'Nema podatka':c.value===1?'1 · Aktivno':'0 · Neaktivno'}</div><time>{date(c.observed_at)}</time></div>)}</div></div>}
  {Array.from(groups).map(([name,ch])=><div key={name}><h3>{name}</h3><div className="metrics-grid">{ch.map(c=>{const Icon=/^m?v$/i.test(c.unit)?Battery:/^m?a$/i.test(c.unit)?Zap:/°c/i.test(c.unit)?Thermometer:Activity;return <button className="metricLink" key={c.key} onClick={()=>{setFocus(c.key);setTab('Grafovi')}}><MetricCard icon={<Icon size={19}/>} label={channelName(c)} value={c.value} unit={c.unit}/><time>{date(c.observed_at)}</time></button>})}</div></div>)}</>}
  {tab!=='Pregled'&&<Analysis {...p} devices={[d]} choices={[tab==='Tablica'?channels:analog]} table={tab==='Tablica'} focus={focus}/>}</>}
  </div>
