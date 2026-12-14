@@ -1,3 +1,4 @@
+import {Scada} from './Scada'
 import {nameOf} from './channelNames'
 import {Display,arrange,WidgetGrid,deviceRules,navigationStyle} from './Display'
 import React,{useEffect,useRef,useState} from 'react'
@@ -15,7 +16,7 @@ type Device={id:string;name:string;site:string|null;model:string|null;last:strin
 type Channel={alarm_priority:number;digital:boolean;key:string;label:string|null;unit:string;value:number|null;observed_at:string|null;received_at:string|null}
 type Series={rows:[string,Record<string,number>][];limited:boolean}
 type RequestFn=<T>(path:string,options?:RequestInit,signal?:AbortSignal)=>Promise<T>
-type Props={tenant:string;request:RequestFn;manage?:(id:string)=>void}
+type Props={tenant:string;csrf?:string;request:RequestFn;manage?:(id:string)=>void}
 const states={receiving:'Redovit prijam',delayed:'Kasni',stale:'Zastoj',never_received:'Bez podataka',unconfigured:'Bez intervala'}
 const colors={receiving:'#16a478',delayed:'#d98c16',stale:'#e45955',never_received:'#8794a5',unconfigured:'#7186c0'}
 const palette=['#1898c5','#ee9639','#26af84','#9a7ce7','#de647e','#4e79cb']
@@ -194,13 +195,13 @@ function Detail(p:Props&{alarms:React.ReactNode;d:Device;back:()=>void}){
  const groups=new Map<string,Channel[]>()
  for(const c of cards.filter(c=>!c.digital)){const title=/^(v|a|ma|mv|w|wh|ah|kw|mah)$/i.test(c.unit)?'Energija':/^(°c|%|hpa|m\/s|mm|°|bar)$/i.test(c.unit)?'Okoliš':'Mjerenja';groups.set(title,[...groups.get(title)??[],c])}
  return <div className="object-detail"><div className="detail-header"><button className="back-link" onClick={back}><ArrowLeft size={16}/> Natrag</button><div className="line"><div className="detail-name-row"><h2>{d.name}</h2><Badge d={d}/></div>{p.manage&&<button className="btn" onClick={()=>p.manage?.(d.id)}><Settings size={15}/> Postavke</button>}</div><div className="detail-meta"><MapPin size={14}/>{site(d)} · {d.model||'Udaljeni uređaj'} <Clock size={14}/> Zadnji prijam {date(d.last)}</div></div>
- {p.alarms}<div className="detail-tabs">{['Pregled','Grafovi','Tablica'].filter(t=>t!=='Grafovi'||analog.length>0).map((t,i)=>{const Icon=t==='Tablica'?Table2:[Activity,ChartIcon][i];return <button key={t} className={'tab-btn '+(tab===t?'active':'')} onClick={()=>setTab(t)}><Icon size={16}/>{t}</button>})}</div>
+ {p.alarms}<div className="detail-tabs">{['Pregled','SCADA','Grafovi','Tablica'].filter(t=>t!=='Grafovi'||analog.length>0).map((t,i)=>{const Icon=t==='Tablica'?Table2:t==='SCADA'?LayoutGrid:t==='Grafovi'?ChartIcon:Activity;return <button key={t} className={'tab-btn '+(tab===t?'active':'')} onClick={()=>setTab(t)}><Icon size={16}/>{t}</button>})}</div>
  {q.isPending?<p>Učitavam mjerenja…</p>:q.isError?<p role="alert">{q.error.message}</p>:!channels.length?<p>Nema povezanih kanala.</p>:<>
  {tab==='Pregled'&&<><div className="line"><span>Očekivani interval · {d.period?d.period+' s':'nije zadan'}</span><button className="btn" onClick={()=>q.refetch()}><RefreshCw size={14}/> Osvježi</button></div>
  {!cards.length&&<p>Sve kartice su skrivene u postavkama prikaza.</p>}
  {digital.length>0&&<div><h3>Digitalna stanja · {digital.filter(c=>c.value===1).length} aktivno</h3><div className="metrics-grid">{digital.map(c=><div key={c.key} className={'card bit '+(c.value==null?'unknown':!c.alarm_priority?'signal':c.value===1?'on':'off')}><strong>{channelName(c)}</strong><div><i/>{c.value==null?'Nema podatka':c.value===1?'1 · Aktivno':'0 · Neaktivno'}</div><time>{date(c.observed_at)}</time></div>)}</div></div>}
  {Array.from(groups).map(([name,ch])=><div key={name}><h3>{name}</h3><div className="metrics-grid">{ch.map(c=>{const Icon=/^m?v$/i.test(c.unit)?Battery:/^m?a$/i.test(c.unit)?Zap:/°c/i.test(c.unit)?Thermometer:Activity;return <button className="metricLink" key={c.key} onClick={()=>{setFocus(c.key);setTab('Grafovi')}}><MetricCard decimals={rules.find(r=>r.key===c.key)?.decimals} icon={<Icon size={19}/>} label={channelName(c)} value={c.value} unit={c.unit}/><time>{date(c.observed_at)}</time><ChartIcon className="metricAction" size={16}/></button>})}</div></div>)}</>}
- {tab==='Tablica'&&!columns.length?<p>Svi stupci su skriveni u postavkama prikaza.</p>:tab!=='Pregled'&&<Analysis {...p} devices={[d]} choices={[tab==='Tablica'?columns:analog]} table={tab==='Tablica'} focus={focus}/>}</>}
+ {tab==='SCADA'?<Scada tenant={p.tenant} device={d.id} channels={channels} request={p.request} csrf={p.csrf} stale={late(d)||!d.last}/>:tab==='Tablica'&&!columns.length?<p>Svi stupci su skriveni u postavkama prikaza.</p>:tab!=='Pregled'&&<Analysis {...p} devices={[d]} choices={[tab==='Tablica'?columns:analog]} table={tab==='Tablica'} focus={focus}/>}</>}
  </div>
 }
 function Compare(p:Props&{devices:Device[]}){

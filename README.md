@@ -1,6 +1,24 @@
-# Marivect 0.14.0
+# Marivect 0.15.0
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
+
+## SCADA shema · 0.15.0
+
+Za prijelaz s 0.12.4 ili 0.14.0 u direktoriju projekta pokreni
+
+```bash
+git pull --ff-only origin master
+sudo docker compose up -d --build
+```
+
+Compose primjenjuje migracije 0017 i 0018 koje još nisu izvršene. Nema novih varijabli u `.env`. Nakon nadogradnje osvježi preglednik s Ctrl+F5.
+
+1. Prijavi se kao administrator organizacije i otvori **Objekti → odaberi objekt → SCADA → Uredi shemu**. Uređaj mora imati barem jedan mjerni kanal.
+2. Dodaj solarni panel, bateriju, svjetiljku, prekidač, instrument, indikator ili brojčano mjerenje. Odaberi fizički ili virtualni kanal. Po želji upiši natpis. Baterija i instrument imaju podesiv raspon prikaza.
+3. Povuci element na slobodno polje ili ga pomakni strelicama tipkovnice. Mreža ima pet stupaca i najviše osam redaka. Element zauzima jedno ili dva polja. Na uskom ekranu pomiči shemu unutar okvira.
+4. Odaberi **Vod od elementa** za crtanje veze. Veze su grafičke. Prekidači prikazuju očitanje i ne šalju naredbe uređaju.
+5. Klikni **Spremi shemu** prije odlaska s kartice. Promjene vidi cijela organizacija. Operater i korisnik s pravom pregleda mogu otvoriti i proširiti prikaz. Vrijednosti se osvježavaju svakih 15 sekundi. Provjeri vrijeme očitanja, posebno kod prekida komunikacije.
+6. Za kopiranje na drugi uređaj otvori njegov editor i odaberi spremljenu shemu iz iste organizacije. **Zamijeni nacrt kopijom** zamjenjuje nespremljeni nacrt. Kanali se pridružuju po ključu. Provjeri jedinice, raspone i poveži sve nedostajuće kanale prije spremanja. Naknadne promjene izvornika ne utječu na kopiju.
 
 ## Virtualni kanali · 0.14.0
 

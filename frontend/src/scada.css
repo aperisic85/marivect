@@ -1,0 +1,35 @@
+.scada{min-width:0;color:var(--text);background:var(--bg);padding-block:10px}
+.scada.scWide{position:fixed;inset:0;z-index:2000;padding:20px;overflow:auto}
+.scTools,.scRange{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.scTools strong{margin-right:auto}
+.scTools button,.scInspector button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;margin:0}
+.scada .scSave{background:var(--text);color:var(--bg);padding:10px 16px;border-radius:8px}
+.scada fieldset{margin:0 0 12px;border:1px solid var(--border);background:var(--bg2);border-radius:12px;padding:14px;min-width:0}
+.scada :is(select,input){max-width:100%;margin:0;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:7px;padding:9px}
+.scada .scInspector label{display:grid;min-width:0;gap:5px;margin:12px 0;font-size:13px}
+.scInspector :is(select,input){width:100%;min-width:0}
+.scRange label{flex:1}
+.scBody{display:grid;gap:14px;align-items:start;grid-template-columns:minmax(0,1fr)}
+.scBody.editing:has(.scInspector){grid-template-columns:minmax(0,1fr) 260px}
+.scScroll{background:var(--bg2);border:1px solid var(--border);border-radius:14px;overflow:auto;min-width:0}
+.scScroll>p{padding:30px;text-align:center}
+.scBoard{position:relative;min-width:840px;background:radial-gradient(var(--border) 1px,transparent 1px) 0 0/16px 16px}
+.scWires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.signed .scBoard button.scNode{position:absolute;display:block;margin:0;height:160px;box-sizing:border-box;border:0;padding:10px;background:transparent;opacity:1;color:var(--text);cursor:default;white-space:normal;box-shadow:none;text-transform:none}
+.signed .editing .scBoard .scNode{touch-action:none;cursor:grab}
+.scGrip{position:absolute;left:16px;top:15px;display:flex;align-items:center;font-size:10px;color:var(--text2)}
+.scReading{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:5px 7px;border-radius:13px;background:var(--bg2);border:1px solid var(--border);box-shadow:0 3px 8px #081c3012}
+.scReading>span{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;font-weight:600}
+.editing .scReading>span{max-width:calc(100% - 50px)}
+.scReading strong{font-size:16px;line-height:1.2;font-variant-numeric:tabular-nums}
+.scReading small{font-size:11px;color:var(--text2)}
+.scInstrument{height:44px;display:grid;place-items:center;color:var(--accent)}
+.scInstrument meter{height:8px;width:62px}
+.scReading.alarm{border:2px solid #e24c55;background:color-mix(in srgb,#e24c55 9%,var(--bg2))}
+.scReading.alarm :is(strong,.scInstrument){color:#c33040}
+[data-theme=dark] .scReading.alarm :is(strong,.scInstrument){color:#ff979d}
+.scReading.on :is(strong,.scInstrument){color:var(--success)}
+.scReading:is(.missing,.off) .scInstrument{color:var(--text2)}
+.scReading.missing{border-style:dashed}
+.picked .scReading{outline:3px solid var(--accent)}
+@media(max-width:1050px){.scBody.editing:has(.scInspector){grid-template-columns:minmax(0,1fr)}.scInspector{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));align-items:center;gap:8px}.scada.scWide{padding:10px}}

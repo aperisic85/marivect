@@ -1,3 +1,4 @@
+mod scada;
 use crate::{auth, registry, tenant_tx, ApiError};
 use axum::{
     extract::{Path, State},
@@ -11,6 +12,7 @@ use uuid::Uuid;
 
 pub fn routes() -> Router<PgPool> {
     Router::new()
+        .merge(scada::routes())
         .route("/api/v1/tenants/{tenant}/display", get(display).put(save_display).patch(save_color))
         .route("/api/v1/tenants/{tenant}/display/channels", get(display_channels))
         .route("/api/v1/tenants/{tenant}/display/keys", get(display_keys))
