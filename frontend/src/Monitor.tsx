@@ -95,7 +95,7 @@ function MetricCard({
 }
 
 
-export type Page='display'|'alarms'|'overview'|'objects'|'compare'|'map'|'sites'|'devices'|'catalog'
+export type Page='members'|'display'|'alarms'|'overview'|'objects'|'compare'|'map'|'sites'|'devices'|'catalog'
 export function Menu({page,go,viewer,count,org,account}:{org:string;account:(close:()=>void)=>React.ReactNode;count:number;page:Page;go:(p:Page)=>void;viewer:boolean}){
  const config=React.useContext(Display)
  const [dark,setDark]=useState(()=>localStorage.getItem('mv-theme')==='dark')

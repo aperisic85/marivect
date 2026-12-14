@@ -1,3 +1,4 @@
+mod administration;
 use crate::{hash, ApiError};
 use argon2::{
     password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString},
@@ -117,7 +118,7 @@ pub fn cookie(value: &str, clear: bool) -> String {
     )
 }
 pub fn routes() -> Router<PgPool> {
-    Router::new()
+    Router::new().merge(administration::routes())
         .route("/api/v1/auth/login", post(login))
         .route("/api/v1/auth/me", get(me))
         .route("/api/v1/auth/logout", post(logout))
@@ -191,7 +192,8 @@ async fn login(
 async fn me(State(db): State<PgPool>, headers: HeaderMap) -> Result<Response, ApiError> {
     let s = session(&db, &headers).await?;
     let m = memberships(&db, &headers).await?;
-    let mut response = Json(serde_json::json!({"user":s,"memberships":m})).into_response();
+    let superadmin = administration::platform(&db, &headers).await?;
+    let mut response = Json(serde_json::json!({"user":s,"memberships":m,"superadmin":superadmin})).into_response();
     response
         .headers_mut()
         .insert(header::CACHE_CONTROL, "no-store".parse().unwrap());

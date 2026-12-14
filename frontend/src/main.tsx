@@ -8,7 +8,8 @@ import './workspace.css';
 import {Display,DisplayEditor,defaults,type Config} from './Display'
 const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
 type Member={tenant_id:string;name:string;role:'tenant_admin'|'operator'|'viewer'};
-type Me={user:{email:string;csrf_token:string};memberships:Member[]};
+import {Administration} from './Administration'
+type Me={superadmin:boolean;user:{email:string;csrf_token:string};memberships:Member[]};
 type Device={id:string;name:string;capabilities:string[];site_id:string|null;manufacturer:string|null;model:string|null;serial_number:string|null};
 type Site={id:string;name:string;description:string;latitude:number|null;longitude:number|null};
 type Reading={digital:boolean;key:string;label?:string|null;unit:string;value:number|null;observed_at:string|null;received_at:string|null;quality:string};
@@ -17,7 +18,11 @@ async function api<T>(url:string,options:RequestInit={},signal?:AbortSignal):Pro
  const r=await fetch(url,{...options,signal,credentials:'same-origin'});
  if(!r.ok){const b=await r.json().catch(()=>null);const code=b?.error?.code;
  if(r.status===401&&!url.endsWith('/login')){client.removeQueries({queryKey:['tenant']});void client.invalidateQueries({queryKey:['me']});}
- const messages:Record<string,string>={channel_in_use:'Isti kanal ne može biti povezan s više polja. Provjeri odabir.',alarm_changed:'Alarm je već potvrđen ili više nije dostupan.',credential_error:'Provjeri ključ MARIVECT_KEY na serveru.',credentials_missing:'Ponovno unesi pristupne podatke za ovu adresu.',invalid_login:'E-mail ili lozinka nisu ispravni.',invalid_origin:'Adresa preglednika ne odgovara APP_ORIGIN postavci servera. Provjeri protokol, IP ili naziv i port.',csrf_required:'Osvježi stranicu i pokušaj ponovno.',admin_required:'Potreban je administrator.',tenant_access_denied:'Nemaš pristup organizaciji.',invalid_device:'Provjeri podatke uređaja.',duplicate_key:'Ključ već postoji.',invalid_parameter:'Provjeri parametar.',invalid_sensor:'Provjeri mjerni kanal.',invalid_interval:'Interval mora biti između 10 i 604800 sekundi.',campbell_unreachable:'Dohvat nije uspio. Provjeri DNS, port, pristupne podatke, mrežu i javnu IPv4 adresu. Privatne adrese nisu dopuštene za GUI dohvat.',campbell_table_not_found:'Prvo spremi konfiguraciju tablice.',campbell_unit_conflict:'Jedinica postojećeg kanala razlikuje se od pronađene.',invalid_discovery:'Provjeri adresu i pristupne podatke.',discovery_busy:'Dohvat je zauzet, pokušaj ponovno.',invalid_campbell_profile:'Provjeri DNS/IP adresu s portom, vremenski pomak i jedinstvene nazive tablica.',invalid_mapping:'Provjeri mapiranje; polje i kanal moraju biti jedinstveni.',sensor_limit:'Najviše 128 kanala po uređaju.',invalid_site:'Provjeri naziv i koordinate lokacije.',site_in_use:'Lokacija ima povezane uređaje. Prvo ih premjesti.',site_not_found:'Lokacija nije pronađena.',login_required:'Sesija je istekla. Prijavi se ponovno.'};
+ const messages:Record<string,string>={
+ organization_exists:'Naziv organizacije već postoji.',organization_missing:'Organizacija nije pronađena.',
+ invalid_account:'Provjeri naziv, e-mail i duljinu lozinke.',admin_missing:'Nema aktivnog administratora s tom adresom.',
+ already_member:'Račun je već član ove organizacije.',email_unavailable:'E-mail je zauzet. Odaberi drugu adresu ili poveži postojećeg administratora.',
+ channel_in_use:'Isti kanal ne može biti povezan s više polja. Provjeri odabir.',alarm_changed:'Alarm je već potvrđen ili više nije dostupan.',credential_error:'Provjeri ključ MARIVECT_KEY na serveru.',credentials_missing:'Ponovno unesi pristupne podatke za ovu adresu.',invalid_login:'E-mail ili lozinka nisu ispravni.',invalid_origin:'Adresa preglednika ne odgovara APP_ORIGIN postavci servera. Provjeri protokol, IP ili naziv i port.',csrf_required:'Osvježi stranicu i pokušaj ponovno.',admin_required:'Potreban je administrator.',tenant_access_denied:'Nemaš pristup organizaciji.',invalid_device:'Provjeri podatke uređaja.',duplicate_key:'Ključ već postoji.',invalid_parameter:'Provjeri parametar.',invalid_sensor:'Provjeri mjerni kanal.',invalid_interval:'Interval mora biti između 10 i 604800 sekundi.',campbell_unreachable:'Dohvat nije uspio. Provjeri DNS, port, pristupne podatke, mrežu i javnu IPv4 adresu. Privatne adrese nisu dopuštene za GUI dohvat.',campbell_table_not_found:'Prvo spremi konfiguraciju tablice.',campbell_unit_conflict:'Jedinica postojećeg kanala razlikuje se od pronađene.',invalid_discovery:'Provjeri adresu i pristupne podatke.',discovery_busy:'Dohvat je zauzet, pokušaj ponovno.',invalid_campbell_profile:'Provjeri DNS/IP adresu s portom, vremenski pomak i jedinstvene nazive tablica.',invalid_mapping:'Provjeri mapiranje; polje i kanal moraju biti jedinstveni.',sensor_limit:'Najviše 128 kanala po uređaju.',invalid_site:'Provjeri naziv i koordinate lokacije.',site_in_use:'Lokacija ima povezane uređaje. Prvo ih premjesti.',site_not_found:'Lokacija nije pronađena.',login_required:'Sesija je istekla. Prijavi se ponovno.'};
  throw new Error(messages[code]??(r.status===429?'Previše pokušaja. Pričekaj.':`Zahtjev nije uspio (${r.status}).`));}
  return r.status===204?undefined as T:r.json();
 }
@@ -809,9 +814,10 @@ function Board({member,csrf,account}:{member:Member;csrf:string;account:(setting
  const queryKey=['tenant',tenant,'display']
  const display=useQuery({queryKey,queryFn:({signal})=>api<Partial<Config>>(path,{},signal),refetchInterval:60000})
  const config={...defaults,...display.data}
- return <Display.Provider value={config}><Menu account={close=>account(admin?<button onClick={()=>{close();go('display')}}>Prilagodba prikaza</button>:null)} org={member.name} count={feed.active.length} page={page} go={go} viewer={member.role==='viewer'}/>
+ return <Display.Provider value={config}><Menu account={close=>account(admin?<><button onClick={()=>{close();go('members')}}>Korisnici</button><button onClick={()=>{close();go('display')}}>Prilagodba prikaza</button></>:null)} org={member.name} count={feed.active.length} page={page} go={go} viewer={member.role==='viewer'}/>
  <AlarmStrip feed={feed} open={()=>go('alarms')}/>
  {display.isError&&<p role="alert">Dohvat postavki prikaza nije uspio. <button onClick={()=>display.refetch()}>Pokušaj ponovno</button></p>}
+ {admin&&page==='members'&&<Administration tenant={tenant} name={member.name} request={api} send={(path,data)=>api<void>(path,post(data,csrf))} back={()=>go('overview')}/>}
  {admin&&page==='display'&&display.data&&<DisplayEditor tenant={tenant} config={config} load={()=>api<string[]>(path+'/keys')} save={async value=>{
  await api(path,{...post(value,csrf),method:'PUT'})
  client.setQueryData(queryKey,value)
@@ -829,6 +835,7 @@ function Board({member,csrf,account}:{member:Member;csrf:string;account:(setting
  </>} </Display.Provider>;
 }
 function App(){
+ const [platform,setPlatform]=useState(false)
  const [tenant,setTenant]=useState(''),[error,setError]=useState('');
  const me=useQuery<Me|null>({queryKey:['me'],queryFn:async({signal})=>{const r=await fetch('/api/v1/auth/me',{signal,credentials:'same-origin'});if(r.status===401)return null;if(!r.ok)throw new Error('Poslužitelj nije dostupan.');return r.json();},refetchInterval:60000});
  const active=me.data?.memberships.find(m=>m.tenant_id===tenant)??me.data?.memberships[0];
@@ -839,13 +846,16 @@ function App(){
   if(!response.ok)throw new Error('Provjera sesije nije uspjela ('+response.status+').');
   const data:Me=await response.json();
   if(!data.user||!Array.isArray(data.memberships))throw new Error('Poslužitelj je vratio neispravan odgovor sesije.');
-  client.removeQueries({queryKey:['tenant']});setTenant('');client.setQueryData(['me'],data);
+  client.removeQueries({queryKey:['tenant']});setPlatform(false);setTenant('');client.setQueryData(['me'],data);
  }
  function refresh(){client.removeQueries({queryKey:['tenant']});client.setQueryData(['me'],null);setTenant('');void client.invalidateQueries({queryKey:['me']});}
- const account=(settings?:React.ReactNode)=>me.data?(<section className="toolbar"><div><strong>{me.data.user.email}</strong><p className="hint">{active?roles[active.role]:'Nema članstva'}</p></div><div><label htmlFor="tenant">Organizacija</label><select id="tenant" value={active?.tenant_id??''} onChange={e=>{void client.cancelQueries({queryKey:['tenant']});client.removeQueries({queryKey:['tenant']});setTenant(e.target.value);}}>{me.data.memberships.map(m=><option key={m.tenant_id} value={m.tenant_id}>{m.name}</option>)}</select></div>{settings}<button className="secondary" onClick={async()=>{setError('');try{await api('/api/v1/auth/logout',post({},me.data!.user.csrf_token));refresh();}catch(e){setError((e as Error).message);}}}>Odjava</button>{error&&<p role="alert">{error}</p>}</section>):null;
- return <main className={active?"signed":""}><header><div className="mark">M</div><div><h1>Marivect</h1><p>Nadzor udaljene opreme</p></div><span className="badge">0.10.0</span></header>
+ const account=(settings?:React.ReactNode)=>me.data?(<section className="toolbar"><div><strong>{me.data.user.email}</strong><p className="hint">{active?roles[active.role]:'Nema članstva'}</p></div><div><label htmlFor="tenant">Organizacija</label><select id="tenant" value={active?.tenant_id??''} onChange={e=>{void client.cancelQueries({queryKey:['tenant']});client.removeQueries({queryKey:['tenant']});setTenant(e.target.value);}}>{me.data.memberships.map(m=><option key={m.tenant_id} value={m.tenant_id}>{m.name}</option>)}</select></div>{me.data.superadmin&&<button onClick={()=>setPlatform(true)}>Organizacije</button>}{settings}<button className="secondary" onClick={async()=>{setError('');try{await api('/api/v1/auth/logout',post({},me.data!.user.csrf_token));refresh();}catch(e){setError((e as Error).message);}}}>Odjava</button>{error&&<p role="alert">{error}</p>}</section>):null;
+ const management=me.data?.superadmin&&(platform||!active)
+ return <main className={active||management?"signed":""}><header><div className="mark">M</div><div><h1>Marivect</h1><p>Nadzor udaljene opreme</p></div><span className="badge">0.11.0</span></header>
  {me.isPending?<section role="status">Provjeravam sesiju…</section>:me.isError?<section role="alert">{me.error.message}<button onClick={()=>void me.refetch()}>Pokušaj ponovno</button></section>:!me.data?<Login done={completeLogin}/>:
- <>{active?<Board key={active.tenant_id} member={active} csrf={me.data.user.csrf_token} account={account}/>:account()}</>}
- <footer>Marivect 0.10.0 · Nadzor udaljene opreme</footer></main>;
+ <>{management?<><div className="platformBar"><strong>Marivect · {me.data.user.email}</strong>
+ <button className="secondary" onClick={async()=>{try{await api('/api/v1/auth/logout',post({},me.data!.user.csrf_token));refresh()}catch(e){setError((e as Error).message)}}}>Odjava</button>{error&&<p role="alert">{error}</p>}</div>
+ <Administration name="Marivect" request={api} back={active?()=>setPlatform(false):undefined} send={async(path,data)=>{await api(path,post(data,me.data!.user.csrf_token));setPlatform(true);await me.refetch()}}/></>:active?<Board key={active.tenant_id} member={active} csrf={me.data.user.csrf_token} account={account}/>:account()}</>}
+ <footer>Marivect 0.11.0 · Nadzor udaljene opreme</footer></main>;
 }
 createRoot(document.getElementById('root')!).render(<React.StrictMode><QueryClientProvider client={client}><App/></QueryClientProvider></React.StrictMode>);

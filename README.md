@@ -1,8 +1,8 @@
-# Marivect 0.10.0
+# Marivect 0.11.0
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
 
-## Sučelje 0.10.0
+## Sučelje 0.11.0
 
 Navigacija je na vrhu. Na širinama do 1200 px otvori je gumbom ☰ desno. Klikom na ikonu korisnika pristupaš odabiru organizacije i odjavi.
 
@@ -21,12 +21,17 @@ Pravila vrijede za sve uređaje s istim ključem u toj organizaciji. Novi ključ
 
 Postavke se spremaju u PostgreSQL (migracija 0015). Drugi korisnici preuzimaju promjene pri osvježavanju stranice ili tijekom sljedeće minute u aktivnom prozoru. Svijetla i tamna tema ostaju izbor na pojedinom pregledniku.
 
-Za nadogradnju s 0.9.0 u direktoriju projekta pokreni
+### Prijelaz na 0.11.0 s postojećim korisnicima
 
-```bash
-git pull --ff-only origin master
-sudo docker compose up -d --build
+Nakon `git pull --ff-only origin master` u postojećem `.env` postavi `SUPERADMIN_EMAIL` na e-mail **aktivnog administratora organizacije** kojem želiš dati globalne ovlasti. Primjer zamijeni stvarnim e-mailom.
+
+```dotenv
+SUPERADMIN_EMAIL=admin@example.com
 ```
+
+Ostavi `SUPERADMIN_PASSWORD` prazno ili ga izostavi. Pokreni `sudo docker compose up -d --build`. Migracija 0016 dodaje administraciju. Odabrani račun se odjavljuje i prijavljuje postojećom lozinkom. Ako e-mail nije pronađen među administratorima, ispravi ga i ponovno pokreni Compose. Bez postavljenog e-maila postojeći računi nastavljaju raditi bez globalnih ovlasti.
+
+Nakon prve dodjele ovlasti ostaju vezane za ID računa. Naknadna izmjena ili uklanjanje varijabli ne mijenja superadmina ni lozinku.
 
 ## Instalacija i ažuriranje
 
@@ -86,11 +91,14 @@ PORT=8097
     echo 'Datoteka .env već postoji. Ostaje nepromijenjena.'
     exit 1
   fi
+  read -r -p 'E-mail superadmina: ' ADMIN_EMAIL
   DB_SECRET=$(openssl rand -hex 32)
   APP_SECRET=$(openssl rand -hex 32)
   KEY=$(openssl rand -hex 32)
   set -C
   printf '%s\n' \
+    "SUPERADMIN_EMAIL=$ADMIN_EMAIL" \
+    "SUPERADMIN_PASSWORD=$(openssl rand -hex 18)" \
     "POSTGRES_PASSWORD=$DB_SECRET" \
     "APP_DB_PASSWORD=$APP_SECRET" \
     "MARIVECT_KEY=$KEY" \
@@ -108,6 +116,8 @@ Ako provjera prijavi grešku, ispravi je prije pokretanja. Za ručnu izmjenu kor
 | `POSTGRES_PASSWORD` | Lozinka korisnika baze koji izvršava migracije |
 | `APP_DB_PASSWORD` | Lozinka kojom se API i worker spajaju na PostgreSQL |
 | `MARIVECT_KEY` | Ključ za šifriranje Campbell vjerodajnica, 64 heksadecimalna znaka |
+| `SUPERADMIN_EMAIL` | E-mail prvog superadmina |
+| `SUPERADMIN_PASSWORD` | Početna lozinka samo za praznu bazu, najmanje 12 bajtova |
 | `HTTP_PORT` | Port web sučelja na serveru |
 | `APP_ORIGIN` | Točna adresa iz preglednika, s protokolom i portom, bez završne kose crte i putanje |
 
@@ -142,29 +152,21 @@ curl -fsS "http://127.0.0.1:$PORT/health/ready" && echo
 
 Ako provjera ne prođe, pogledaj [Rješavanje problema](#rješavanje-problema). Nastavi kad su baza i API spremni.
 
-## 5. Kreiraj organizaciju i prvog administratora
+## 5. Kreiraj organizaciju i prvog administratora u pregledniku
 
-Nema zadanog računa. Pokreni cijeli blok u Bashu. Upiši naziv organizacije, svoju e-mail adresu i lozinku od najmanje 12 znakova. Lozinka se ne prikazuje dok tipkaš.
+Na novoj instalaciji u privatnom terminalu pročitaj početne podatke, spremi ih u upravitelj lozinki i otvori adresu iz `APP_ORIGIN`.
 
 ```bash
-(
-  set -e
-  sudo -v
-  read -r -p 'Naziv nove organizacije: ' ORG
-  read -r -p 'E-mail administratora: ' EMAIL
-  read -r -s -p 'Lozinka administratora: ' PASS
-  echo
-  read -r -s -p 'Ponovi lozinku: ' CONFIRM
-  echo
-  [ "$PASS" = "$CONFIRM" ] || { echo 'Lozinke se razlikuju.'; exit 1; }
-  printf '%s\n' "$PASS" | sudo docker compose --profile tools run --rm -T \
-    -e BOOTSTRAP_ORGANIZATION="$ORG" \
-    -e BOOTSTRAP_EMAIL="$EMAIL" \
-    -e BOOTSTRAP_ROLE=tenant_admin bootstrap
-)
+grep -E '^(APP_ORIGIN|SUPERADMIN_EMAIL|SUPERADMIN_PASSWORD)=' .env
 ```
 
-Na kraju se ispisuje poruka oblika `User ... has role tenant_admin in tenant ...`. **Spremi UUID organizacije** koji slijedi iza riječi `tenant`. Trebat će ti za dodavanje drugih korisnika.
+1. Prijavi se kao superadmin. Ako još nemaš članstva, otvara se popis organizacija.
+2. Klikni **Nova organizacija** i unesi naziv.
+3. Odaberi **Novi račun** za zasebnog administratora. Ako želiš sam upravljati i uređajima, odaberi **Postojeći administrator ili superadmin** i upiši svoj e-mail.
+4. Klikni **Kreiraj organizaciju**. Za dodatne administratore odaberi **+ Administrator** uz organizaciju.
+5. Nakon uspješne prijave ukloni `SUPERADMIN_PASSWORD` iz `.env` i izvrši `sudo docker compose rm -f migrate` kako bi uklonio zaustavljeni kontejner s početnom lozinkom. Pri sljedećem pokretanju Compose će ga ponovno kreirati.
+
+Superadmin bez članstva vidi organizacije i njihove administratore. Za pregled podataka uređaja mora imati članstvo u odgovarajućoj organizaciji.
 
 ## 6. Prijavi se i dodaj prvi uređaj
 
@@ -174,7 +176,7 @@ Otvori adresu koju ispisuje sljedeća naredba.
 sed -n 's/^APP_ORIGIN=//p' .env
 ```
 
-Za primjer iz koraka 3 otvori `http://192.168.50.19:8097`. Prijavi se e-mailom i lozinkom iz koraka 5. Prazan popis uređaja nakon prve prijave je očekivan.
+Za primjer iz koraka 3 otvori `http://192.168.50.19:8097`. Prijavi se kao administrator organizacije iz koraka 5 ili klikni **Natrag** ako si dodao svoj račun. Prazan popis uređaja nakon prve prijave je očekivan.
 
 1. U **Lokacije** dodaj lokaciju, primjerice Split.
 2. U **Uređaji → Dodaj uređaj** upiši naziv, primjerice Bova 01. Za Campbell PULL možeš ostaviti popis senzora prazan.
@@ -225,33 +227,13 @@ Web profil sprema korisničko ime i lozinku šifrirano u PostgreSQL-u pomoću AE
 
 Predlošci su dostupni administratorima iste organizacije. Prenose timeout, UTC pomak, tablice, intervale, početni broj zapisa, odabir tablica i povezana polja s ključevima, nazivima i jedinicama kanala. Kanal istog ključa i jedinice ponovno se koristi, a nedostajući se kreira pri spremanju. Predložak ne prenosi IP, korisničke podatke, lokaciju, povijest, poziciju dohvata ni očekivani interval prijama. Na postojećem uređaju zadržavaju se dodatne tablice i veze koje predložak ne mijenja.
 
-## Dodavanje korisnika za pregled
+## Dodavanje korisnika
 
-Za korisnika koji treba samo gledati podatke odaberi ulogu `viewer`. Ako nemaš UUID organizacije, dohvati ga na serveru.
+- **Superadmin** otvara **Račun → Organizacije** za kreiranje organizacija i njihovih administratora. Novi administrator i organizacija spremaju se zajedno. Postojećem administratoru druge organizacije može se dodati članstvo bez promjene lozinke.
+- **Administrator organizacije** provjerava odabranu organizaciju u izborniku računa i otvara **Korisnici → Novi korisnik**. Unosi slobodnu e-mail adresu, lozinku od najmanje 12 znakova i odabire **Pregled** ili **Operater**.
+- **Operater** može potvrđivati alarme. **Pregled** omogućuje čitanje podataka. Nijedna od tih uloga ne može dodavati korisnike.
 
-```bash
-sudo docker compose exec db psql -U marivect_migrator -d marivect \
-  -c 'SELECT id, name FROM tenants ORDER BY name;'
-```
-
-Pokreni blok i upiši UUID postojeće organizacije. Za drugu ulogu promijeni vrijednost `BOOTSTRAP_ROLE` u `operator` ili `tenant_admin`.
-
-```bash
-(
-  set -e
-  sudo -v
-  read -r -p 'UUID organizacije: ' TENANT
-  read -r -p 'E-mail korisnika: ' EMAIL
-  read -r -s -p 'Lozinka korisnika (najmanje 12 znakova): ' PASS
-  echo
-  printf '%s\n' "$PASS" | sudo docker compose --profile tools run --rm -T \
-    -e BOOTSTRAP_TENANT_ID="$TENANT" \
-    -e BOOTSTRAP_EMAIL="$EMAIL" \
-    -e BOOTSTRAP_ROLE=viewer bootstrap
-)
-```
-
-Ako korisnik već postoji, alat zahtijeva njegovu postojeću lozinku i ažurira ulogu za odabranu organizaciju. Za novu organizaciju koristi korak 5.
+Račun je aktivan odmah. Aplikacija ne šalje e-mail. Lozinku predaj sigurnim putem. Za pristup iz mreže koristi HTTPS, osobito pri unosu lozinki.
 
 ## Operativni nadzor i alarmi
 
@@ -341,7 +323,7 @@ Od 0.8.1 Nginx i Leaflet koriste `strict-origin-when-cross-origin`. Za podlogu k
 | Frontend se stalno pokreće uz `default.conf failed (13: Permission denied)` | Preuzmi zadnji Dockerfile i pokreni `sudo docker compose up -d --build --no-deps frontend`. Pri izgradnji se automatski postavlja dozvola 0644 za Nginx konfiguraciju. |
 | Preglednik ne otvara aplikaciju | IP, port, dostupnost s klijenta, pravila mreže i stanje frontenda |
 | Prijava vraća 403 ili grešku adrese | Usporedi APP_ORIGIN i adresu preglednika. Nakon izmjene pokreni `sudo docker compose up -d` |
-| Prijava ne prolazi | Provjeri je li bootstrap uspješno završio i koristiš li e-mail administratora |
+| Prijava ne prolazi | Provjeri zapis servisa migrate i e-mail administratora |
 | `organization already exists` | Za postojeću organizaciju koristi UUID umjesto naziva |
 | `password authentication failed` | Provjeri odgovaraju li lozinke u .env postojećoj bazi. Vrati izvornu datoteku ako je zamijenjena |
 | `migrate` ima izlazni kod različit od 0 | Pregledaj logove migracije i baze |
