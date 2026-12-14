@@ -1,10 +1,10 @@
-# Marivect 0.12.3
+# Marivect 0.12.4
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
 
-## Sučelje 0.12.3
+## Sučelje 0.12.4
 
-Navigacija, mobilni izbornik i pregled boje koriste odabranu boju bez zatamnjenja. Tekst i ikone automatski se prilagođavaju svjetlini pozadine. Za prijelaz s 0.12.2 pokreni `git pull --ff-only origin master` i `sudo docker compose up -d --build --no-deps frontend`.
+Navigacija, mobilni izbornik i pregled boje koriste odabranu boju bez zatamnjenja. Tekst i ikone automatski se prilagođavaju svjetlini pozadine. Kad mijenjaš samo boju, API sprema samo tu vrijednost bez ponovne provjere ostalih postavki. Za prijelaz na 0.12.4 ažuriraj i API i frontend. Pokreni `git pull --ff-only origin master` i `sudo docker compose up -d --build` pa osvježi preglednik s Ctrl+F5.
 
 U **Prilagodba prikaza → Mjerni kanali i tablica** odaberi karticu uređaja prema nazivu, lokaciji i broju kanala. Prikazuju se samo kanali odabranog uređaja. Možeš prebacivati uređaje i na kraju kliknuti **Spremi prikaz**. Popis kanala prikazuje naziv, izvornu Campbell tablicu i polje te jedinicu ili digitalni tip. Za vlastiti naziv otvori **Uređaji → Detalji → Mjerni kanali → Uredi kanal**. Interni ključ ostaje isti, pa nije potrebno ponovno otkrivanje tablica. Za nadogradnju s 0.12.1 pokreni `git pull --ff-only origin master` i `sudo docker compose up -d --build`.
 Navigacija je na vrhu. Na širinama do 1200 px otvori je gumbom ☰ desno. Klikom na ikonu korisnika pristupaš odabiru organizacije i odjavi.

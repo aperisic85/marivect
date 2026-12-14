@@ -76,8 +76,9 @@ export function arrange<T extends {key:string}>(all:T[],rules:Rule[],view:'card'
  }
  return result.concat([...index.values()])
 }
-export function DisplayEditor({config,tenant,load,save,back}:{config:Config;tenant:string;load:()=>Promise<DeviceChannel[]>;save:(v:Config)=>Promise<void>;back:()=>void}){
+export function DisplayEditor({config,tenant,load,save,back}:{config:Config;tenant:string;load:()=>Promise<DeviceChannel[]>;save:(v:Config,colorOnly:boolean)=>Promise<void>;back:()=>void}){
  const keys=useQuery({queryKey:['tenant',tenant,'displayKeys'],queryFn:load})
+ const [initial]=useState(config)
  const [draft,set]=useState(config),[busy,wait]=useState(false),[error,fail]=useState('')
  const [selected,selectDevice]=useState('')
  const groups=React.useMemo(()=>byDevice(keys.data??[]),[keys.data])
@@ -117,9 +118,10 @@ export function DisplayEditor({config,tenant,load,save,back}:{config:Config;tena
  async function submit(e:React.FormEvent){
   e.preventDefault()
   const data={...draft,name:draft.name.trim()}
-  if(new Blob([JSON.stringify(data)]).size>65536)return fail('Postavke prelaze 64 KB. Ukloni logotip ili smanji broj prilagodbi.')
+  const colorOnly=data.color!==initial.color && JSON.stringify({...data,color:initial.color})===JSON.stringify(initial)
+  if(!colorOnly&&new Blob([JSON.stringify(data)]).size>65536)return fail('Postavke prelaze 64 KB. Ukloni logotip ili smanji broj prilagodbi.')
   wait(true);fail('')
-  try{await save(data);back()}catch(err){fail((err as Error).message)}finally{wait(false)}
+  try{await save(data,colorOnly);back()}catch(err){fail((err as Error).message)}finally{wait(false)}
  }
  const empty=!order.some(k=>draft[k])
  return <form className="displayEditor" onSubmit={submit}>

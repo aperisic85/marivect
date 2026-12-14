@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 pub fn routes() -> Router<PgPool> {
     Router::new()
-        .route("/api/v1/tenants/{tenant}/display", get(display).put(save_display))
+        .route("/api/v1/tenants/{tenant}/display", get(display).put(save_display).patch(save_color))
         .route("/api/v1/tenants/{tenant}/display/channels", get(display_channels))
         .route("/api/v1/tenants/{tenant}/display/keys", get(display_keys))
         .route(
@@ -385,6 +385,40 @@ async fn display_keys(
     Ok(Json(keys))
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ColorChange {
+    color: String,
+}
+
+fn valid_color(color: &str) -> bool {
+    color.len() == 7 && color.starts_with('#') && color[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+async fn save_color(
+    State(db): State<PgPool>,
+    headers: HeaderMap,
+    Path(tenant): Path<Uuid>,
+    Json(input): Json<ColorChange>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    registry::admin(&db, &headers, tenant).await?;
+    if !valid_color(&input.color) {
+        return Err(ApiError(StatusCode::UNPROCESSABLE_ENTITY, "invalid_color"));
+    }
+    let mut tx = tenant_tx(&db, tenant).await?;
+    let config: serde_json::Value = sqlx::query_scalar(
+        "INSERT INTO display_settings(tenant_id,config) VALUES ($1,jsonb_build_object('color',$2::text))
+         ON CONFLICT (tenant_id) DO UPDATE SET config=display_settings.config || EXCLUDED.config
+         RETURNING config",
+    )
+    .bind(tenant)
+    .bind(input.color)
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(config))
+}
+
 async fn save_display(
     State(db): State<PgPool>,
     headers: HeaderMap,
@@ -404,8 +438,7 @@ async fn save_display(
         })
     });
     if bad_order || bad_widths || input.name.chars().count() > 40 || input.name.chars().any(char::is_control)
-        || input.color.len() != 7 || !input.color.starts_with('#')
-        || !input.color[1..].bytes().all(|b| b.is_ascii_hexdigit())
+        || !valid_color(&input.color)
         || !(input.stats || input.alarms || input.reception || input.sites || input.map)
         || input.logo.len() > 65536
         || (!input.logo.is_empty() && !input.logo.starts_with("data:image/png;base64,iVBORw0KGgo"))

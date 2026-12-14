@@ -19,7 +19,9 @@ async function api<T>(url:string,options:RequestInit={},signal?:AbortSignal):Pro
  const r=await fetch(url,{...options,signal,credentials:'same-origin'});
  if(!r.ok){const b=await r.json().catch(()=>null);const code=b?.error?.code;
  if(r.status===401&&!url.endsWith('/login')){client.removeQueries({queryKey:['tenant']});void client.invalidateQueries({queryKey:['me']});}
+ if(url.endsWith('/display')&&(r.status===405||(r.status===422&&!code)))throw new Error('API ne prihvaća ovaj format postavki. Ažuriraj API i frontend zajedno pa osvježi stranicu.')
  const messages:Record<string,string>={
+ invalid_color:'Boja mora biti u obliku #RRGGBB.',invalid_display:'Provjeri postavke prikaza, raspored i kanale odabranih uređaja.',
  organization_exists:'Naziv organizacije već postoji.',organization_missing:'Organizacija nije pronađena.',
  invalid_account:'Provjeri naziv, e-mail i duljinu lozinke.',admin_missing:'Nema aktivnog administratora s tom adresom.',
  already_member:'Račun je već član ove organizacije.',email_unavailable:'E-mail je zauzet. Odaberi drugu adresu ili poveži postojećeg administratora.',
@@ -819,9 +821,15 @@ function Board({member,csrf,account}:{member:Member;csrf:string;account:(setting
  <AlarmStrip feed={feed} open={()=>go('alarms')}/>
  {display.isError&&<p role="alert">Dohvat postavki prikaza nije uspio. <button onClick={()=>display.refetch()}>Pokušaj ponovno</button></p>}
  {admin&&page==='members'&&<Administration tenant={tenant} name={member.name} request={api} send={(path,data)=>api<void>(path,post(data,csrf))} back={()=>go('overview')}/>}
- {admin&&page==='display'&&display.data&&<DisplayEditor tenant={tenant} config={config} load={()=>api<DeviceChannel[]>(path+'/channels')} save={async value=>{
- await api(path,{...post(value,csrf),method:'PUT'})
- client.setQueryData(queryKey,value)
+ {admin&&page==='display'&&display.data&&<DisplayEditor tenant={tenant} config={config} load={()=>api<DeviceChannel[]>(path+'/channels')} save={async (value,colorOnly)=>{
+ await client.cancelQueries({queryKey,exact:true})
+ if(colorOnly){
+  const saved=await api<Partial<Config>>(path,{...post({color:value.color},csrf),method:'PATCH'})
+  client.setQueryData(queryKey,saved)
+ }else{
+  await api(path,{...post(value,csrf),method:'PUT'})
+  client.setQueryData(queryKey,value)
+ }
  }} back={()=>go('overview')}/>}
  {['overview','objects','alarms','compare','map'].includes(page)?<Monitor feed={feed} tenant={tenant} request={api} page={page} go={go} selected={detail} select={select} filter={filter} setFilter={setFilter} location={location} setLocation={setLocation} manage={admin?id=>{openDevice(id);setTab('settings')}:undefined}/>:<>
  {[q,sq,cq].filter(x=>x.isError).map((x,i)=><p key={i} role="alert">{x.error?.message}</p>)}
@@ -852,11 +860,11 @@ function App(){
  function refresh(){client.removeQueries({queryKey:['tenant']});client.setQueryData(['me'],null);setTenant('');void client.invalidateQueries({queryKey:['me']});}
  const account=(settings?:React.ReactNode)=>me.data?(<section className="toolbar"><div><strong>{me.data.user.email}</strong><p className="hint">{active?roles[active.role]:'Nema članstva'}</p></div><div><label htmlFor="tenant">Organizacija</label><select id="tenant" value={active?.tenant_id??''} onChange={e=>{void client.cancelQueries({queryKey:['tenant']});client.removeQueries({queryKey:['tenant']});setTenant(e.target.value);}}>{me.data.memberships.map(m=><option key={m.tenant_id} value={m.tenant_id}>{m.name}</option>)}</select></div>{me.data.superadmin&&<button onClick={()=>setPlatform(true)}>Organizacije</button>}{settings}<button className="secondary" onClick={async()=>{setError('');try{await api('/api/v1/auth/logout',post({},me.data!.user.csrf_token));refresh();}catch(e){setError((e as Error).message);}}}>Odjava</button>{error&&<p role="alert">{error}</p>}</section>):null;
  const management=me.data?.superadmin&&(platform||!active)
- return <main className={active||management?"signed":""}><header><div className="mark">M</div><div><h1>Marivect</h1><p>Nadzor udaljene opreme</p></div><span className="badge">0.12.3</span></header>
+ return <main className={active||management?"signed":""}><header><div className="mark">M</div><div><h1>Marivect</h1><p>Nadzor udaljene opreme</p></div><span className="badge">0.12.4</span></header>
  {me.isPending?<section role="status">Provjeravam sesiju…</section>:me.isError?<section role="alert">{me.error.message}<button onClick={()=>void me.refetch()}>Pokušaj ponovno</button></section>:!me.data?<Login done={completeLogin}/>:
  <>{management?<><div className="platformBar"><strong>Marivect · {me.data.user.email}</strong>
  <button className="secondary" onClick={async()=>{try{await api('/api/v1/auth/logout',post({},me.data!.user.csrf_token));refresh()}catch(e){setError((e as Error).message)}}}>Odjava</button>{error&&<p role="alert">{error}</p>}</div>
  <Administration name="Marivect" request={api} back={active?()=>setPlatform(false):undefined} send={async(path,data)=>{await api(path,post(data,me.data!.user.csrf_token));setPlatform(true);await me.refetch()}}/></>:active?<Board key={active.tenant_id} member={active} csrf={me.data.user.csrf_token} account={account}/>:account()}</>}
- <footer>Marivect 0.12.3 · Nadzor udaljene opreme</footer></main>;
+ <footer>Marivect 0.12.4 · Nadzor udaljene opreme</footer></main>;
 }
 createRoot(document.getElementById('root')!).render(<React.StrictMode><QueryClientProvider client={client}><App/></QueryClientProvider></React.StrictMode>);
