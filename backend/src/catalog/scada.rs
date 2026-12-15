@@ -23,6 +23,8 @@ struct Node {
     kind: String,
     label: String,
     key: String,
+    #[serde(default)]
+    extra: Vec<String>,
     x: u8,
     y: u8,
     width: u8,
@@ -79,16 +81,26 @@ async fn save(
 ) -> Result<StatusCode, ApiError> {
     registry::admin(&db, &headers, tenant).await?;
     let mut tx = tenant_tx(&db, tenant).await?;
+    let exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM devices WHERE tenant_id=$1 AND id=$2)",
+    ).bind(tenant).bind(device).fetch_one(&mut *tx).await?;
+    if !exists {
+        return Err(ApiError(StatusCode::NOT_FOUND, "device_not_found"));
+    }
     let keys: Vec<String> = sqlx::query_scalar(
         "SELECT key FROM sensors WHERE tenant_id=$1 AND device_id=$2",
     )
     .bind(tenant).bind(device).fetch_all(&mut *tx).await?;
     let ids: HashSet<u16> = nodes.iter().map(|n| n.id).collect();
     let mut cells = HashSet::new();
-    if keys.is_empty() || nodes.len() > 40 || ids.len() != nodes.len() || nodes.iter().any(|n| {
+    if nodes.len() > 40 || ids.len() != nodes.len() || nodes.iter().any(|n| {
         !matches!(n.kind.as_str(), "solar" | "battery" | "lamp" | "switch" | "gauge" | "status" | "value")
             || n.label.chars().count() > 48 || n.label.chars().any(char::is_control)
-            || !keys.contains(&n.key) || n.min >= n.max
+            || (!n.key.is_empty() && !keys.contains(&n.key))
+            || (!n.extra.is_empty() && (n.key.is_empty() || !matches!(n.kind.as_str(), "battery" | "solar" | "lamp" | "switch")))
+            || n.extra.len() > 2
+            || n.extra.iter().enumerate().any(|(i,k)| k == &n.key || !keys.contains(k) || n.extra[..i].contains(k))
+            || n.min >= n.max
             || n.source.is_some_and(|s| s==n.id || !ids.contains(&s))
             || !(1..=2).contains(&n.width) || n.x > 5-n.width || n.y >= 8
             || (n.x..n.x+n.width).any(|x| !cells.insert((x,n.y)))
