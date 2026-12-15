@@ -10,7 +10,7 @@ use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 pub mod adapters;
-mod alarms;
+pub mod alarms;
 pub mod auth;
 pub mod campbell;
 pub mod campbell_channels;

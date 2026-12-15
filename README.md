@@ -1,6 +1,34 @@
-# Marivect 0.15.4
+# Marivect 0.16.0
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
+
+## Napredni alarmi · 0.16.0
+
+Za nadogradnju s 0.15.4 napravi sigurnosnu kopiju i u direktoriju projekta pokreni
+
+```bash
+git pull --ff-only origin master
+sudo docker compose up -d --build
+sudo docker compose ps -a
+```
+
+Compose primjenjuje migraciju 0019. Provjeri da je migrate završio s kodom 0 i da je worker pokrenut. Nema novih varijabli u .env. Osvježi preglednik s Ctrl+F5.
+
+### Pragovi i komunikacija
+
+Administrator otvara **Uređaji → Detalji → Alarmi**. Novi pragovi i praćenje prekida komunikacije početno su isključeni.
+
+1. Odaberi analogni ili virtualni analogni kanal. Postavi samo potrebne granice. LO-LO i HI-HI otvaraju kritičan alarm, LO i HI običan alarm. Donja granica uključuje vrijednosti manje ili jednake pragu, a gornja veće ili jednake pragu. Za jedan kanal aktivna je samo jedna razina.
+2. Histereza se izražava u jedinici kanala. Za LO 12 V i histerezu 0,2 V povratak je na 12,2 V. Razmak između postavljenih pragova mora biti veći od histereze.
+3. Odgoda od 0 s aktivira alarm na prvom uzorku. Pozitivna odgoda traži još jedan uzorak u istom području nakon isteka zadanog vremena prema satovima mjerenja. Prelazak na višu razinu također može imati odgodu. Povratak u normalu ili spuštanje razine bilježi se na prvom odgovarajućem uzorku. Promjena razine zatvara prethodni događaj i otvara novi.
+4. Spremanje ili isključivanje pravila zatvara eventualni aktivni alarm kanala. Pravilo se primjenjuje od sljedećeg novijeg mjerenja. Pretvaranje kanala u digitalni uklanja njegovo analogno pravilo.
+5. U **Prekid komunikacije** postavi vrijeme od 10 do 604800 sekundi ili 0 za isključivanje. Worker provjerava prijam približno svakih 10 sekundi. Računa se zadnji uspješno obrađen zapis bilo koje tablice uređaja. Ako još nema zapisa, računa se vrijeme uključivanja. Sljedeći primljeni zapis zatvara alarm. Ovo pravilo ne nadzire pojedinačne tablice.
+
+### Zvuk i potvrde
+
+U glavnom izborniku **Alarmi → Uključi zvuk** pokreće kratki probni ton. Dok je aplikacija otvorena, zvuk se ponavlja svakih 15 sekundi za aktivne nepotvrđene alarme. Preglednik može ograničiti zvuk i osvježavanje u pozadini. Nakon ponovnog učitavanja stranice ili promjene organizacije zvuk treba ponovno uključiti.
+
+U **Uređaji → Detalji → Alarmi → Održavanje** administrator može utišati zvuk uređaja za cijelu organizaciju na 30, 60 ili 240 minuta. Utišavanje ne potvrđuje i ne skriva događaje. Operater ili administrator može dodati komentar do 500 znakova pri potvrdi. Potvrda ne mijenja stanje alarma.
 
 ## SCADA shema · 0.15.4
 
@@ -305,10 +333,10 @@ Verzija 0.8.0 dodaje migraciju 0014 i zaseban pregled **Alarmi**. Prije nadograd
 2. Traka na vrhu prikazuje broj aktivnih, kritičnih i nepotvrđenih alarma odabrane organizacije. Provjera se ponavlja svakih 10 sekundi dok je aplikacija u prvom planu. To je provjera baze. Stvarno kašnjenje ovisi i o učestalosti mjerenja i dohvata s uređaja.
 3. **Alarmi → Za praćenje** obuhvaća sve aktivne događaje te završene koji čekaju potvrdu. Pretraži naziv uređaja, kanal, lokaciju ili operatera i filtriraj po prioritetu. Klikom na uređaj otvori njegova mjerenja.
 4. Administrator i operater mogu potvrditi događaj. Bilježe se račun i vrijeme potvrde. Korisnik viewer ima samo pregled. Potvrda ne mijenja vrijednost na uređaju.
-5. Signal veći od 0,5 otvara događaj. Ponovljena aktivna mjerenja ne stvaraju duplikate. Prvi noviji uzorak do uključivo 0,5 zatvara ga. Prekid komunikacije ne poništava alarm. Kod postavljenog intervala kanal se označava kao zastario nakon tri intervala bez prijama. Isključenje alarma u postavkama bilježi se odvojeno od normalizacije.
+5. Na digitalnom kanalu signal veći od 0,5 otvara događaj. Ponovljena aktivna mjerenja ne stvaraju duplikate. Prvi noviji uzorak do uključivo 0,5 zatvara ga. Prekid komunikacije ne poništava alarm. Kod postavljenog intervala kanal se označava kao zastario nakon tri intervala bez prijama. Isključenje alarma u postavkama bilježi se odvojeno od normalizacije.
 6. Povijest prikazuje sve završene nepotvrđene događaje i posljednjih 200 završenih potvrđenih. Baza zadržava starije događaje. Događaji prate promjene posljednje vrijednosti za PUSH i PULL. Naknadno pristigli stariji zapisi ne mijenjaju trenutačno stanje.
 
-Nadzor je namijenjen pregledavanju i potvrđivanju događaja. U ovoj verziji nema upravljanja opremom, zvučne dojave ni vanjskih obavijesti.
+Nadzor je namijenjen pregledavanju i potvrđivanju događaja. U ovoj verziji nema upravljanja opremom ni vanjskih obavijesti.
 
 ## Analogni i digitalni kanali
 

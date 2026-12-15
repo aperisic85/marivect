@@ -69,3 +69,14 @@ main:not(.signed):has(.login) header p,main:not(.signed):has(.login) footer{colo
 main:not(.signed) .login{width:min(440px,92%);padding:30px;margin:26px auto;border:0;border-radius:14px;color:#152f3b;box-shadow:0 12px 64px #07192050}
 main:not(.signed) .login button{background:#09695f;width:100%}
 main:not(.signed):has(.login) footer{text-align:center;padding:26px}
+
+.ruleEditor h3{margin:24px 0 8px}
+.ruleEditor fieldset{margin:0;padding:14px;min-width:0;background:var(--bg);border:1px solid var(--border);border-radius:12px}
+.ruleEditor :is(select,input){display:block;min-width:0;width:100%;margin-top:5px}
+.ruleEditor button{margin:5px 8px 0 0}
+.ruleEditor label{margin:6px 0 12px}
+.limitFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px}
+.limitFields label{font-size:14px;font-weight:600}
+.alarmPanel .aNote{display:block;overflow-wrap:anywhere;white-space:normal;color:var(--text);font-size:13px}
+.alarmPanel .aHead{flex-wrap:wrap;gap:6px}
+.alarmPanel .aHead .soundOn{color:var(--accent);border:1px solid currentColor}
