@@ -191,11 +191,11 @@ function Detail(p:Props&{alarms:React.ReactNode;d:Device;back:()=>void}){
  const cards=arrange(channels,rules,'card'),columns=arrange(channels,rules,'column')
  const analog=channels.filter(c=>!c.digital),digital=cards.filter(c=>c.digital)
  if(!rules.length)digital.sort((a,b)=>(b.value??-1)-(a.value??-1))
- const [tab,setTab]=useState('Pregled'),[focus,setFocus]=useState('')
+ const [tab,setTab]=useState('SCADA'),[focus,setFocus]=useState('')
  const groups=new Map<string,Channel[]>()
  for(const c of cards.filter(c=>!c.digital)){const title=/^(v|a|ma|mv|w|wh|ah|kw|mah)$/i.test(c.unit)?'Energija':/^(°c|%|hpa|m\/s|mm|°|bar)$/i.test(c.unit)?'Okoliš':'Mjerenja';groups.set(title,[...groups.get(title)??[],c])}
  return <div className="object-detail"><div className="detail-header"><button className="back-link" onClick={back}><ArrowLeft size={16}/> Natrag</button><div className="line"><div className="detail-name-row"><h2>{d.name}</h2><Badge d={d}/></div>{p.manage&&<button className="btn" onClick={()=>p.manage?.(d.id)}><Settings size={15}/> Postavke</button>}</div><div className="detail-meta"><MapPin size={14}/>{site(d)} · {d.model||'Udaljeni uređaj'} <Clock size={14}/> Zadnji prijam {date(d.last)}</div></div>
- {p.alarms}<div className="detail-tabs">{['Pregled','SCADA','Grafovi','Tablica'].filter(t=>t!=='Grafovi'||analog.length>0).map((t,i)=>{const Icon=t==='Tablica'?Table2:t==='SCADA'?LayoutGrid:t==='Grafovi'?ChartIcon:Activity;return <button key={t} className={'tab-btn '+(tab===t?'active':'')} onClick={()=>setTab(t)}><Icon size={16}/>{t}</button>})}</div>
+ {p.alarms}<div className="detail-tabs">{['SCADA','Pregled','Grafovi','Tablica'].filter(t=>t!=='Grafovi'||analog.length>0).map((t,i)=>{const Icon=t==='Tablica'?Table2:t==='SCADA'?LayoutGrid:t==='Grafovi'?ChartIcon:Activity;return <button key={t} className={'tab-btn '+(tab===t?'active':'')} onClick={()=>setTab(t)}><Icon size={16}/>{t}</button>})}</div>
  {q.isPending?<p>Učitavam mjerenja…</p>:q.isError?<p role="alert">{q.error.message}</p>:!channels.length&&tab!=='SCADA'?<p>Nema povezanih kanala.</p>:<>
  {tab==='Pregled'&&<><div className="line"><span>Očekivani interval · {d.period?d.period+' s':'nije zadan'}</span><button className="btn" onClick={()=>q.refetch()}><RefreshCw size={14}/> Osvježi</button></div>
  {!cards.length&&<p>Sve kartice su skrivene u postavkama prikaza.</p>}

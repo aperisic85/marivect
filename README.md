@@ -1,8 +1,12 @@
-# Marivect 0.15.1
+# Marivect 0.15.2
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
 
-## SCADA shema · 0.15.1
+## SCADA shema · 0.15.2
+
+Otvaranje objekta odmah prikazuje **SCADA** shemu. Slijede **Pregled**, **Grafovi** (ako postoje analogni kanali) i **Tablica**. Ako shema još nije izrađena, administrator može odabrati **Uredi shemu**.
+
+Za nadogradnju s 0.15.1 pokreni `git pull --ff-only origin master` i `sudo docker compose up -d --build --no-deps frontend`.
 
 Za prijelaz s 0.12.4, 0.14.0 ili 0.15.0 u direktoriju projekta pokreni
 
