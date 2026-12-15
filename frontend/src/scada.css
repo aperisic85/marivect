@@ -57,3 +57,30 @@
 .editing .scBoard{background-image:linear-gradient(to right,var(--border) 1px,transparent 1px),linear-gradient(to bottom,var(--border) 1px,transparent 1px),radial-gradient(var(--border) 1px,transparent 1px);background-size:20% 160px,20% 160px,16px 16px}
 .scInspector input[type=search]{margin-top:8px}
 @media(max-width:700px){.scBody.editing .scScroll{max-height:48dvh}.scTop strong{flex-basis:100%}.scInspector .scActions,.scInspector .scMoves{margin:0}}
+.scKinds .scTools{gap:5px}
+.scKinds .scTools strong{margin:0;width:78px;font-size:13px;color:var(--text2)}
+.scKinds .scTools .btn{font-size:13px;padding:7px 10px;min-height:36px}
+.scDrawing{position:relative;display:grid;place-items:center;height:100%;color:var(--text)}
+.scDrawing i{position:absolute;background:var(--text2)}
+.scDrawing.horizontal i{height:3px;width:calc(100% + 20px)}
+.scDrawing.vertical i{width:3px;height:calc(100% + 20px)}
+.scDrawing.junction i{width:16px;height:16px;border-radius:50%;box-shadow:0 0 0 4px var(--bg2)}
+.scDrawing strong{z-index:1;background:var(--bg2);font-size:14px;padding:3px 6px;max-width:100%;overflow-wrap:anywhere}
+.scDrawing:not(.text) strong{transform:translateY(-28px)}
+.scDrawing.text strong{font-size:18px}
+.editing .scDrawing{border:1px dashed var(--border);border-radius:8px}
+.picked .scDrawing{outline:2px solid var(--accent)}
+.scColors{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.scColors small{grid-column:1/-1;color:var(--text2)}
+.scada .scColors input[type=color]{height:40px;padding:2px;cursor:pointer}
+.scInstruments{display:grid;gap:6px;min-width:0}
+.scInstruments .btn{white-space:normal;overflow-wrap:anywhere}
+.scLight,.scBit{display:inline-grid;place-items:center;border-radius:50%;border:1px solid var(--text2)}
+.scLight{width:36px;height:36px;box-shadow:0 0 0 4px var(--bg3)}
+.scLight.unknown{border-style:dashed;color:var(--text2)}
+.scBit{width:10px;height:10px;margin-right:4px}
+.scLevel{display:flex;align-items:center;gap:7px}
+.scLevel div{background:var(--bg3);width:76px;border-radius:4px;overflow:hidden}
+.scLevel i{height:10px;background:var(--accent);display:block}
+.scInstrument:has(svg[width="110"]){height:54px}
+@media(max-width:600px){.scKinds .scTools strong{width:100%}.scKinds .scTools .btn{min-height:42px}}

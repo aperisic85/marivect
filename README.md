@@ -1,10 +1,17 @@
-# Marivect 0.15.3
+# Marivect 0.15.4
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
 
-## SCADA shema · 0.15.3
+## SCADA shema · 0.15.4
 
 Otvaranje objekta odmah prikazuje **SCADA** shemu. Slijede **Pregled**, **Grafovi** (ako postoje analogni kanali) i **Tablica**. Ako shema još nije izrađena, administrator može odabrati **Uredi shemu**.
+
+### Oprema, prikazi i crtanje
+
+- **Oprema** uključuje i regulator punjenja, inverter, agregat, antenu, datalogger, pumpu i osigurač. Svaki simbol može imati do tri kanala.
+- **Prikazi** uključuju temperaturu, razinu i instrument s podesivim granicama skale. Za bateriju odaberi napon i struju pa za svaki klikni **+ Instrument**. Novi instrument automatski dobiva kanal i vod do baterije. Početne skale za V i A su 0 do 16 i −10 do 10. Prilagodi ih uređaju. Za prikaz samo simbola i instrumenata naknadno ukloni mjerenja sa simbola. Veze instrumenata ostaju zasebne.
+- U svojstvima **Indikatora** postavi boje za **Stanje 0** i **Stanje 1**. Zadano je 0 zeleno, 1 crveno. Vrijednost iznad 0,5 znači 1. Kad nema očitanja, indikator prikazuje upitnik. Boje se spremaju po elementu i ne mijenjaju alarme. Na simbolima opreme s digitalnim kanalima isti par boja vrijedi za sve njihove digitalne točke.
+- **Crtanje** sadrži tekst, spoj te vodoravni i okomiti vod. To su grafički elementi bez mjernih kanala.
 
 ### Brže uređivanje sheme
 
@@ -14,9 +21,7 @@ Otvaranje objekta odmah prikazuje **SCADA** shemu. Slijede **Pregled**, **Grafov
 - **Poništi** i **Ponovi** čuvaju do 50 poteza tijekom uređivanja. Prečaci Ctrl+Z i Ctrl+Y rade kad je fokus u editoru izvan polja za unos. Jedno povlačenje računa se kao jedan potez.
 - Odaberi **Spremi shemu** prije promjene objekta ili kartice. Povijest poteza završava spremanjem ili odbacivanjem nacrta.
 
-Za nadogradnju s 0.15.1 ili 0.15.2 pokreni `git pull --ff-only origin master` i `sudo docker compose up -d --build --no-deps frontend`.
-
-Za prijelaz s 0.12.4, 0.14.0 ili 0.15.0 u direktoriju projekta pokreni
+Za prijelaz na 0.15.4 ažuriraj API i frontend. U direktoriju projekta pokreni
 
 ```bash
 git pull --ff-only origin master

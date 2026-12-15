@@ -21,6 +21,10 @@ pub(super) fn routes() -> Router<PgPool> {
 struct Node {
     id: u16,
     kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    off_color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    on_color: Option<String>,
     label: String,
     key: String,
     #[serde(default)]
@@ -94,10 +98,16 @@ async fn save(
     let ids: HashSet<u16> = nodes.iter().map(|n| n.id).collect();
     let mut cells = HashSet::new();
     if nodes.len() > 40 || ids.len() != nodes.len() || nodes.iter().any(|n| {
-        !matches!(n.kind.as_str(), "solar" | "battery" | "lamp" | "switch" | "gauge" | "status" | "value")
+        !matches!(n.kind.as_str(), "solar" | "battery" | "lamp" | "switch" | "gauge" | "status" | "value"
+            | "charger" | "inverter" | "generator" | "radio" | "logger" | "pump" | "fuse"
+            | "thermometer" | "level" | "text" | "junction" | "horizontal" | "vertical")
+            || n.off_color.as_deref().is_some_and(|c| !super::valid_color(c))
+            || n.on_color.as_deref().is_some_and(|c| !super::valid_color(c))
+            || (matches!(n.kind.as_str(), "text" | "junction" | "horizontal" | "vertical") && !n.key.is_empty())
             || n.label.chars().count() > 48 || n.label.chars().any(char::is_control)
             || (!n.key.is_empty() && !keys.contains(&n.key))
-            || (!n.extra.is_empty() && (n.key.is_empty() || !matches!(n.kind.as_str(), "battery" | "solar" | "lamp" | "switch")))
+            || (!n.extra.is_empty() && (n.key.is_empty() || !matches!(n.kind.as_str(), "battery" | "solar" | "lamp" | "switch"
+                | "charger" | "inverter" | "generator" | "radio" | "logger" | "pump" | "fuse")))
             || n.extra.len() > 2
             || n.extra.iter().enumerate().any(|(i,k)| k == &n.key || !keys.contains(k) || n.extra[..i].contains(k))
             || n.min >= n.max
