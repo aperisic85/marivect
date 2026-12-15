@@ -45,3 +45,15 @@
 .scMeasure.scFault b{color:#bd2236}
 [data-theme=dark] .scMeasure.scFault b{color:#ff979d}
 .scEquipment small{margin-top:3px;font-size:10px;line-height:1.1}
+.scTop small{font-weight:500;color:var(--text2)}
+.scActions,.scMoves{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:10px 0}
+.scMoves{grid-template-columns:repeat(4,minmax(0,1fr))}
+.signed .scActions .btn,.signed .scMoves .btn{padding:6px 3px;min-height:42px;font-size:13px}
+.signed .scMoves .btn{font-size:20px}
+.scada .btn:disabled{opacity:.42;cursor:default}
+.scLinkTip{background:var(--bg3);padding:10px 14px;border-left:4px solid var(--accent);border-radius:8px;margin-bottom:12px}
+.scBody.linking .scBoard .scNode:not(.picked){cursor:crosshair}
+.scBody.linking .scNode:not(.picked):hover .scReading,.scNode:focus-visible .scReading{outline:2px dashed var(--accent)}
+.editing .scBoard{background-image:linear-gradient(to right,var(--border) 1px,transparent 1px),linear-gradient(to bottom,var(--border) 1px,transparent 1px),radial-gradient(var(--border) 1px,transparent 1px);background-size:20% 160px,20% 160px,16px 16px}
+.scInspector input[type=search]{margin-top:8px}
+@media(max-width:700px){.scBody.editing .scScroll{max-height:48dvh}.scTop strong{flex-basis:100%}.scInspector .scActions,.scInspector .scMoves{margin:0}}

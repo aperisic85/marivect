@@ -1,6 +1,6 @@
-import {useRef,useState,type PointerEvent} from 'react'
+import {useEffect,useRef,useState,type PointerEvent} from 'react'
 import {useQuery,useQueryClient} from '@tanstack/react-query'
-import {Sun,Battery,Lightbulb,ToggleLeft,Gauge,Radio,Activity,GripVertical,Maximize2,Minimize2,Trash2} from 'lucide-react'
+import {Sun,Battery,Lightbulb,ToggleLeft,Gauge,Radio,Activity,GripVertical,Maximize2,Minimize2,Trash2,Undo2,Redo2,Copy,Link2} from 'lucide-react'
 import {nameOf,optionName,type ChannelInfo} from './channelNames'
 import './scada.css'
 
@@ -66,14 +66,50 @@ export function Scada({tenant,device,request,channels,csrf,stale}:Props){
  const url=(d:string)=>base+'/devices/'+d+'/diagram'
  const key=['tenant',tenant,'diagram',device]
  const layout=useQuery({queryKey:key,queryFn:({signal})=>request<Item[]>(url(device),{},signal),refetchInterval:60000})
- const [draft,set]=useState<Item[]|null>(null),[selection,pick]=useState(-1)
+ const [draft,write]=useState<Item[]|null>(null),[selection,selectId]=useState(-1)
+ const [filter,search]=useState(''),[linking,link]=useState(false)
+ type Frame={nodes:Item[];selected:number}
+ const past=useRef<Frame[]>([]),future=useRef<Frame[]>([])
+ const original=useRef<Item[]>([])
+ function pick(id:number){
+  if(id!==selection)search('')
+  selectId(id)
+ }
  const [error,fail]=useState(''),[busy,wait]=useState(false),[large,expand]=useState(false)
  const [template,choose]=useState('')
  const editing=!!csrf&&draft!==null
  const templates=useQuery({queryKey:['tenant',tenant,'diagrams'],enabled:editing,queryFn:({signal})=>request<{id:string;name:string}[]>(base+'/diagrams',{},signal)})
  const board=useRef<HTMLDivElement>(null)
- const drag=useRef<{id:number;offset:number}|null>(null)
+ const drag=useRef<{id:number;offset:number;moved:boolean}|null>(null)
  const items=editing?draft:layout.data??[]
+ const dirty=editing&&JSON.stringify(original.current)!==JSON.stringify(items)
+ useEffect(()=>{
+  if(!dirty)return
+  const guard=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''}
+  window.addEventListener('beforeunload',guard)
+  return ()=>window.removeEventListener('beforeunload',guard)
+ },[dirty])
+ function set(next:Item[]|null){
+  if(!editing||next===null){
+   past.current=[];future.current=[];original.current=next??[];link(false);search('')
+  }else if(!drag.current?.moved){
+   past.current.push({nodes:items,selected:selection})
+   if(past.current.length>50)past.current.shift()
+   future.current=[]
+   if(drag.current)drag.current.moved=true
+  }
+  write(next)
+ }
+ function travel(redo=false){
+  if(!editing||busy||drag.current)return
+  const previous=(redo?future:past).current.pop()
+  if(!previous)return
+  ;(redo?past:future).current.push({nodes:items,selected:selection})
+  write(previous.nodes);pick(previous.selected);fail('');link(false)
+ }
+ function reveal(id:number){
+  requestAnimationFrame(()=>board.current?.querySelector<HTMLElement>('[data-item="'+id+'"]')?.scrollIntoView({block:'nearest',inline:'nearest'}))
+ }
  const current=items.find(n=>n.id===selection)
  const signals=new Map(channels.map(c=>[c.key,c]))
  const invalid=items.filter(n=>bindings(n).some(k=>!signals.has(k))||!(n.max>n.min))
@@ -84,13 +120,14 @@ export function Scada({tenant,device,request,channels,csrf,stale}:Props){
   if(!free(items,next)){fail('Odaberi slobodno mjesto unutar mreže.');return}
   fail('');set(items.map(a=>a.id===n.id?next:a))
  }
- function add(kind:Kind){
-  const id=1+Math.max(0,...items.map(n=>n.id))
+ function add(kind:Kind,clone?:Item){
+  let id=1
+  while(items.some(n=>n.id===id))id++
   for(let i=0;i<40;i++){
-   const n={id,kind,x:i%5,y:Math.floor(i/5),width:1,label:'',key:'',source:null,min:0,max:kind==='battery'?15:100}
-   if(free(items,n)){set([...items,n]);pick(id);fail('');return}
+   const n={width:1,label:'',key:'',min:0,max:kind==='battery'?15:100,...clone,id,kind,x:i%5,y:Math.floor(i/5),source:null}
+   if(free(items,n)){set([...items,n]);pick(id);link(false);fail('');reveal(id);return}
   }
-  fail('Mreža je popunjena.')
+  fail('Nema dovoljno slobodnog mjesta za element.')
  }
  function move(e:PointerEvent<HTMLButtonElement>,n:Item){
   if(!board.current||drag.current?.id!==n.id)return
@@ -113,16 +150,25 @@ export function Scada({tenant,device,request,channels,csrf,stale}:Props){
   try{
    const from=await request<Item[]>(url(template))
    const next=from.map(n=>({...n}))
-   set(next);pick(next.find(n=>bindings(n).some(k=>!signals.has(k)))?.id??next[0]?.id??-1)
+   link(false);search('');set(next);pick(next.find(n=>bindings(n).some(k=>!signals.has(k)))?.id??next[0]?.id??-1)
   }catch(err){fail((err as Error).message)}finally{wait(false)}
  }
  if(layout.isPending)return <p>Učitavam shemu…</p>
  if(layout.isError)return <p role="alert">{layout.error.message}</p>
- return <div className={'scada'+(large?' scWide':'')} onKeyDown={e=>{if(e.key==='Escape')expand(false)}}>
- <div className="scTools"><strong>SCADA · {items.length} elemenata</strong>
+ return <div className={'scada'+(large?' scWide':'')} onKeyDown={e=>{
+  if(e.key==='Escape'){if(linking)link(false);else expand(false)}
+  if(!editing||!(e.ctrlKey||e.metaKey)||(e.target as HTMLElement).matches('input,select,textarea'))return
+  const k=e.key.toLowerCase()
+  if(k==='z'||k==='y'){e.preventDefault();travel(k==='y'||e.shiftKey)}
+ }}>
+ <div className="scTools scTop"><strong>SCADA · {items.length} elemenata {dirty&&<small> · Nespremljeno</small>}</strong>
+ {editing&&<>
+ <button className="btn" disabled={busy||!past.current.length} onClick={()=>travel()} title="Ctrl+Z"><Undo2 size={16}/>Poništi</button>
+ <button className="btn" disabled={busy||!future.current.length} onClick={()=>travel(true)} title="Ctrl+Y"><Redo2 size={16}/>Ponovi</button>
+ </>}
  <button className="btn" onClick={()=>expand(!large)}>{large?<Minimize2 size={16}/>:<Maximize2 size={16}/>}{large?'Smanji':'Proširi'}</button>
  {csrf&&(!editing?<button className="btn" onClick={()=>{set(items);pick(items[0]?.id??-1);fail('')}}>Uredi shemu</button>:<>
- <button className="btn" disabled={busy} onClick={()=>{set(null);fail('');pick(-1)}}>Odustani</button>
+ <button className="btn" disabled={busy} onClick={()=>{if(dirty&&!window.confirm('Odbaciti nespremljene promjene sheme?'))return;set(null);fail('');pick(-1)}}>Odustani</button>
  <button className="scSave" disabled={busy||!!invalid.length} onClick={save}>Spremi shemu</button></>)}</div>
  {stale&&<p role="alert">Prijam nije redovit. Provjeri vrijeme posljednjeg mjerenja na svakom elementu.</p>}
  {error&&<p role="alert">{error}</p>}
@@ -135,7 +181,8 @@ export function Scada({tenant,device,request,channels,csrf,stale}:Props){
  <small>Opremi dodijeli do tri mjerenja ili je ostavi bez kanala. Za jednu vrijednost na skali odaberi Instrument. Odabrani element možeš pomicati i strelicama tipkovnice. Vod povezuje dva elementa i ne upravlja opremom.</small>
  {invalid.length>0&&<p role="alert">Provjeri kanal ili raspon · {invalid.map(n=>'#'+n.id).join(', ')}</p>}
  </fieldset>}
- <div className={'scBody'+(editing?' editing':'')}>
+ {editing&&linking&&current&&<div className="scLinkTip" role="status">Odaberi izvor voda za #{current.id} · {current.label||kinds[current.kind]}. Postojeći ulazni vod bit će zamijenjen. <button className="btn" onClick={()=>link(false)}>Odustani</button></div>}
+ <div className={'scBody' +(editing?' editing':'')+(linking?' linking':'')}>
  <div className="scScroll">
  {!items.length&&!editing?<p>{csrf?'Odaberi Uredi shemu i dodaj prvi element.':'Za ovaj objekt još nema spremljene sheme.'}</p>:
  <div ref={board} className="scBoard" style={{height:rows*160}}>
@@ -143,18 +190,32 @@ export function Scada({tenant,device,request,channels,csrf,stale}:Props){
  {items.map(n=>{const s=items.find(a=>a.id===n.source);if(!s)return null
  const [x,y]=center(s),[u,v]=center(n)
  const route=y===v&&Math.abs(u-x)>300?'V'+(y-80+3)+'H'+u+'V'+v:x===u&&Math.abs(v-y)>160?'H'+(x-s.width*100+3)+'V'+v+'H'+u:'V'+(y+v)/2+'H'+u+'V'+v
- return <path key={n.id} d={'M'+x+' '+y+route} stroke="var(--text2)" strokeWidth="3" vectorEffect="non-scaling-stroke" fill="none"/>})}</svg>
- {items.map(n=><button key={n.id} type="button" className={'scNode'+(editing&&n.id===selection?' picked':'')} disabled={busy||!editing}
+ return <path key={n.id} d={'M'+x+' '+y+route} stroke={editing&&(selection===n.id||selection===s.id)?'var(--accent)':'var(--text2)'} strokeWidth={editing&&selection===n.id?4:2} vectorEffect="non-scaling-stroke" fill="none"/>})}</svg>
+ {items.map(n=><button key={n.id} data-item={n.id} type="button" className={'scNode'+(editing&&n.id===selection?' picked':'')} disabled={busy||!editing}
  style={{left:n.x*20+'%',top:n.y*160,width:n.width*20+'%'}}
- onPointerDown={e=>{if(!editing||busy||!board.current)return;pick(n.id);e.currentTarget.setPointerCapture(e.pointerId);drag.current={id:n.id,offset:Math.floor((e.clientX-e.currentTarget.getBoundingClientRect().left)*5/board.current.getBoundingClientRect().width)}}}
- onPointerMove={e=>move(e,n)} onLostPointerCapture={()=>{drag.current=null}} onClick={()=>pick(n.id)}
- onKeyDown={e=>{if(e.key.startsWith('Arrow')){e.preventDefault();pick(n.id);update(n,{x:n.x+Number(e.key==='ArrowRight')-Number(e.key==='ArrowLeft'),y:n.y+Number(e.key==='ArrowDown')-Number(e.key==='ArrowUp')})}}}>
+ onPointerDown={e=>{if(!editing||busy||linking||!board.current)return;pick(n.id);e.currentTarget.setPointerCapture(e.pointerId);drag.current={id:n.id,moved:false,offset:Math.floor((e.clientX-e.currentTarget.getBoundingClientRect().left)*5/board.current.getBoundingClientRect().width)}}}
+ onPointerMove={e=>move(e,n)} onLostPointerCapture={()=>{drag.current=null}} onClick={()=>{
+  if(linking&&current){
+   if(current.id===n.id){fail('Odaberi drugi element kao izvor.');return}
+   update(current,{source:n.id});link(false)
+  }else pick(n.id)
+ }}
+ onKeyDown={e=>{if(!linking&&e.key.startsWith('Arrow')){e.preventDefault();pick(n.id);update(n,{x:n.x+Number(e.key==='ArrowRight')-Number(e.key==='ArrowLeft'),y:n.y+Number(e.key==='ArrowDown')-Number(e.key==='ArrowUp')})}}}>
  {editing&&<small className="scGrip"><GripVertical size={13}/>#{n.id}</small>}
  <Reading item={n} signals={signals}/>
  </button>)}</div>}
  </div>
  {editing&&current&&<fieldset className="scInspector" disabled={busy}>
  <strong>#{current.id} · {kinds[current.kind]}</strong>
+ <div className="scActions">
+ <button className="btn" onClick={()=>add(current.kind,current)}><Copy size={15}/>Dupliciraj</button>
+ <button className="btn" disabled={items.length<2} aria-pressed={linking} onClick={()=>{link(!linking);fail('')}}><Link2 size={15}/>{linking?'Prekini':'Spoji vod'}</button>
+ </div>
+ <div className="scMoves">{([[-1,0,'←','Lijevo'],[0,-1,'↑','Gore'],[0,1,'↓','Dolje'],[1,0,'→','Desno']] as const).map(([dx,dy,arrow,title])=>{
+  const x=current.x+dx,y=current.y+dy
+  return <button key={arrow} className="btn" aria-label={title} disabled={!free(items,{...current,x,y})} onClick={()=>{update(current,{x,y});reveal(current.id)}}>{arrow}</button>
+ })}</div>
+ {channels.length>0&&<input type="search" aria-label="Pretraži kanale" placeholder="Naziv, jedinica ili ključ…" value={filter} onChange={e=>search(e.target.value)}/>}
  <p className="hint">{equipment(current)?'Simbol opreme · do tri kanala':current.kind==='gauge'?'Jedna vrijednost na skali':'Jedan kanal'}</p>
  {Array.from({length:equipment(current)?Math.min(3,bindings(current).length+1):1},(_,i)=>{
   const selected=bindings(current),key=selected[i]??''
@@ -163,18 +224,18 @@ export function Scada({tenant,device,request,channels,csrf,stale}:Props){
    const next=selected.slice()
    if(e.target.value)next[i]=e.target.value
    else next.splice(i,1)
-   update(current,{key:next[0]??'',extra:next.slice(1)})
+   search('');update(current,{key:next[0]??'',extra:next.slice(1)})
   }}>
    <option value="">{key&&selected.length>1?'Ukloni mjerenje':i?'+ Dodaj kanal':'Bez kanala'}</option>
    {key&&!signals.has(key)&&<option disabled value={key}>Nedostupan · odaberi zamjenu</option>}
-   {channels.filter(c=>key===c.key||!selected.includes(c.key)).map(c=><option key={c.key} value={c.key}>{optionName(c)}</option>)}
+   {channels.filter(c=>key===c.key||(!selected.includes(c.key)&&(optionName(c)+' '+c.key).toLowerCase().includes(filter.trim().toLowerCase()))).map(c=><option key={c.key} value={c.key}>{optionName(c)}</option>)}
   </select></label>
  })}
  <label>Natpis<input value={current.label} placeholder={equipment(current)||!current.key?kinds[current.kind]:"Naziv iz kanala"} maxLength={48} onChange={e=>update(current,{label:e.target.value})}/></label>
  <label>Vod od elementa<select value={current.source??''} onChange={e=>update(current,{source:Number(e.target.value)||null})}><option value="">Bez voda</option>{items.filter(n=>n!==current).map(n=><option key={n.id} value={n.id}>#{n.id} · {n.label||kinds[n.kind]}</option>)}</select></label>
  <label>Širina<select value={current.width} onChange={e=>update(current,{width:Number(e.target.value)})}><option value="1">Jedno polje</option><option value="2">Dva polja</option></select></label>
  {current.kind==='gauge'&&<div className="scRange">{(['min','max'] as const).map(k=><label key={k}>{k}<input type="number" step="any" value={Number.isNaN(current[k])?'':current[k]} onChange={e=>update(current,{[k]:e.target.valueAsNumber})}/></label>)}</div>}
- <button className="btn" onClick={()=>{set(items.filter(n=>n!==current).map(n=>n.source===current.id?{...n,source:null}:n));pick(-1);fail('')}}><Trash2 size={15}/> Ukloni element</button>
+ <button className="btn" onClick={()=>{link(false);set(items.filter(n=>n!==current).map(n=>n.source===current.id?{...n,source:null}:n));pick(-1);fail('')}}><Trash2 size={15}/> Ukloni element</button>
  </fieldset>}
  </div></div>
 }

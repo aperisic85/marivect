@@ -1,12 +1,20 @@
-# Marivect 0.15.2
+# Marivect 0.15.3
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
 
-## SCADA shema · 0.15.2
+## SCADA shema · 0.15.3
 
 Otvaranje objekta odmah prikazuje **SCADA** shemu. Slijede **Pregled**, **Grafovi** (ako postoje analogni kanali) i **Tablica**. Ako shema još nije izrađena, administrator može odabrati **Uredi shemu**.
 
-Za nadogradnju s 0.15.1 pokreni `git pull --ff-only origin master` i `sudo docker compose up -d --build --no-deps frontend`.
+### Brže uređivanje sheme
+
+- Odaberi element pa **Dupliciraj**. Kopija zadržava kanale, natpis, širinu i raspon. Postavlja se na prvo slobodno mjesto bez ulaznog voda.
+- Za povezivanje odaberi odredišni element, klikni **Spoji vod** pa odaberi izvor na shemi. Time se zamjenjuje postojeći ulazni vod. Tipka Esc prekida povezivanje.
+- U svojstvima elementa filtriraj kanale po nazivu, jedinici ili ključu pa odaberi mjerenje. Strelice pomiču element na susjedno slobodno polje.
+- **Poništi** i **Ponovi** čuvaju do 50 poteza tijekom uređivanja. Prečaci Ctrl+Z i Ctrl+Y rade kad je fokus u editoru izvan polja za unos. Jedno povlačenje računa se kao jedan potez.
+- Odaberi **Spremi shemu** prije promjene objekta ili kartice. Povijest poteza završava spremanjem ili odbacivanjem nacrta.
+
+Za nadogradnju s 0.15.1 ili 0.15.2 pokreni `git pull --ff-only origin master` i `sudo docker compose up -d --build --no-deps frontend`.
 
 Za prijelaz s 0.12.4, 0.14.0 ili 0.15.0 u direktoriju projekta pokreni
 
