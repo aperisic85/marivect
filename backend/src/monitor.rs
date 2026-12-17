@@ -14,6 +14,7 @@ pub fn routes() -> Router<PgPool> {
     Router::new()
         .merge(crate::alarms::routes())
         .route("/api/v1/tenants/{tenant}/monitor", get(monitor))
+        .route("/api/v1/tenants/{tenant}/fleet", get(fleet).put(save_fleet))
         .route("/api/v1/tenants/{tenant}/devices/{device}/series", get(series))
         .route(
             "/api/v1/tenants/{tenant}/devices/{device}/history",
@@ -121,4 +122,72 @@ async fn series(
     let limited = rows.len() > 5000;
     rows.truncate(5000);
     Ok(Json(json!({"rows":rows,"limited":limited})))
+}
+
+async fn fleet(
+    State(db): State<PgPool>,
+    headers: HeaderMap,
+    Path(tenant): Path<Uuid>,
+) -> Result<Json<Value>, ApiError> {
+    auth::access(&db, &headers, tenant).await?;
+    let mut tx = tenant_tx(&db, tenant).await?;
+    let columns: Option<Value> = sqlx::query_scalar(
+        "SELECT config FROM fleet_settings WHERE tenant_id=$1",
+    ).bind(tenant).fetch_optional(&mut *tx).await?;
+    let readings: Vec<Value> = sqlx::query_scalar(
+        "SELECT jsonb_build_object(
+            'device',s.device_id,'key',s.key,'unit',s.unit,'label',s.label,
+            'digital',s.digital,'priority',s.alarm_priority,
+            'table_name',m.table_name,'field_name',m.field_name,
+            'value',channel_value(v.value_number,s.digital),'time',v.observed_at)
+         FROM sensors s
+         LEFT JOIN device_latest_values v ON (v.tenant_id,v.sensor_id)=(s.tenant_id,s.id)
+         LEFT JOIN campbell_mappings m ON (m.tenant_id,m.sensor_id)=(s.tenant_id,s.id)
+         WHERE s.tenant_id=$1 ORDER BY s.key,s.device_id",
+    ).bind(tenant).fetch_all(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(Json(json!({"columns":columns,"readings":readings})))
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FleetColumn {
+    name: String,
+    key: String,
+    overrides: std::collections::BTreeMap<Uuid, String>,
+}
+
+async fn save_fleet(
+    State(db): State<PgPool>,
+    headers: HeaderMap,
+    Path(tenant): Path<Uuid>,
+    Json(columns): Json<Vec<FleetColumn>>,
+) -> Result<StatusCode, ApiError> {
+    crate::registry::admin(&db, &headers, tenant).await?;
+    let mut tx = tenant_tx(&db, tenant).await?;
+    let rows: Vec<(Uuid,String)> = sqlx::query_as(
+        "SELECT d.id,COALESCE(s.key,'') FROM devices d
+         LEFT JOIN sensors s ON (s.tenant_id,s.device_id)=(d.tenant_id,d.id)
+         WHERE d.tenant_id=$1",
+    ).bind(tenant).fetch_all(&mut *tx).await?;
+    let mut keys = std::collections::HashSet::new();
+    let mut bindings = std::collections::HashSet::new();
+    for (device,key) in rows {
+        keys.insert(key.clone());
+        bindings.insert((device,key));
+        bindings.insert((device,String::new()));
+    }
+    if columns.len() > 12 || columns.iter().any(|c| {
+        c.name.trim().is_empty() || c.name.chars().count() > 48 || c.name.contains('\0')
+            || (!c.key.is_empty() && !keys.contains(&c.key))
+            || c.overrides.iter().any(|(id,k)| !bindings.contains(&(*id,k.clone())))
+    }) {
+        return Err(ApiError(StatusCode::UNPROCESSABLE_ENTITY, "invalid_fleet_columns"));
+    }
+    sqlx::query(
+        "INSERT INTO fleet_settings(tenant_id,config) VALUES ($1,$2)
+         ON CONFLICT(tenant_id) DO UPDATE SET config=excluded.config",
+    ).bind(tenant).bind(sqlx::types::Json(columns)).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
 }

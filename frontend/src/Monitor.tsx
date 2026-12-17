@@ -1,3 +1,4 @@
+import Fleet from './Fleet'
 import {Scada} from './Scada'
 import {nameOf} from './channelNames'
 import {Display,arrange,WidgetGrid,deviceRules,navigationStyle} from './Display'
@@ -12,11 +13,11 @@ import './monitor.css'
 import {AlarmPanel,type Feed} from './Alarms'
 import {BellRing,Menu as MenuIcon,X,ChevronDown,UserRound,ArrowUpRight,Building2} from 'lucide-react'
 
-type Device={id:string;name:string;site:string|null;model:string|null;last:string|null;period:number|null;state:keyof typeof states;lat:number|null;lon:number|null}
+export type Device={id:string;name:string;site:string|null;model:string|null;last:string|null;period:number|null;state:keyof typeof states;lat:number|null;lon:number|null}
 type Channel={alarm_priority:number;digital:boolean;key:string;label:string|null;unit:string;value:number|null;observed_at:string|null;received_at:string|null}
 type Series={rows:[string,Record<string,number>][];limited:boolean}
 type RequestFn=<T>(path:string,options?:RequestInit,signal?:AbortSignal)=>Promise<T>
-type Props={tenant:string;csrf?:string;request:RequestFn;manage?:(id:string)=>void}
+export type Props={tenant:string;csrf?:string;request:RequestFn;manage?:(id:string)=>void}
 const states={receiving:'Redovit prijam',delayed:'Kasni',stale:'Zastoj',never_received:'Bez podataka',unconfigured:'Bez intervala'}
 const colors={receiving:'#16a478',delayed:'#d98c16',stale:'#e45955',never_received:'#8794a5',unconfigured:'#7186c0'}
 const palette=['#1898c5','#ee9639','#26af84','#9a7ce7','#de647e','#4e79cb']
@@ -97,12 +98,12 @@ function MetricCard({
 }
 
 
-export type Page='members'|'display'|'alarms'|'overview'|'objects'|'compare'|'map'|'sites'|'devices'|'catalog'
+export type Page='fleet'|'members'|'display'|'alarms'|'overview'|'objects'|'compare'|'map'|'sites'|'devices'|'catalog'
 export function Menu({page,go,viewer,count,org,account}:{org:string;account:(close:()=>void)=>React.ReactNode;count:number;page:Page;go:(p:Page)=>void;viewer:boolean}){
  const config=React.useContext(Display)
  const [dark,setDark]=useState(()=>localStorage.getItem('mv-theme')==='dark')
  useEffect(()=>{document.documentElement.dataset.theme=dark?'dark':'light';localStorage.setItem('mv-theme',dark?'dark':'light')},[dark])
- const items=[['overview','Pregled',LayoutDashboard],['alarms','Alarmi',BellRing],['objects','Objekti',Radio],['compare','Usporedi',GitCompare],['map','Karta',MapIcon],['devices','Uređaji',Settings],['sites','Lokacije',MapPin],['catalog','Mjerni parametri',SlidersHorizontal]] as const
+ const items=[['overview','Pregled',LayoutDashboard],['alarms','Alarmi',BellRing],['fleet','SCADA',Table2],['objects','Objekti',Radio],['compare','Usporedi',GitCompare],['map','Karta',MapIcon],['devices','Uređaji',Settings],['sites','Lokacije',MapPin],['catalog','Mjerni parametri',SlidersHorizontal]] as const
  const [popup,setPopup]=useState('')
  const bar=useRef<HTMLDivElement>(null)
  useEffect(()=>{
@@ -116,7 +117,7 @@ export function Menu({page,go,viewer,count,org,account}:{org:string;account:(clo
  return <div ref={bar} className={config.color==='#102839'?'topDeck':'topDeck custom'} style={navigationStyle(config.color)}>
  <button className="brand" onClick={()=>jump('overview')}>{config.logo?<img src={config.logo} alt=""/>:<LighthouseIcon size={28}/>}<span>{config.name||"Marivect"}</span></button>
  <nav id="mainMenu" className={'deckLinks '+(popup==='menu'?'expanded':'')} aria-label="Glavni izbornik">
- {items.slice(0,viewer?5:8).map(([id,name,Icon])=><button key={id} aria-current={page===id?'page':undefined} onClick={()=>jump(id)}><Icon size={17}/>{name}{id==='alarms'&&count>0&&<span className="navCount">{count}</span>}</button>)}
+ {items.slice(0,viewer?6:9).map(([id,name,Icon])=><button key={id} aria-current={page===id?'page':undefined} onClick={()=>jump(id)}><Icon size={17}/>{name}{id==='alarms'&&count>0&&<span className="navCount">{count}</span>}</button>)}
  </nav>
  <div className="deckTools">
  <button aria-label={dark?'Svijetla tema':'Tamna tema'} title={dark?'Svijetla tema':'Tamna tema'} onClick={()=>{setDark(!dark);setPopup('')}}>{dark?<Sun size={18}/>:<Moon size={18}/>}</button>
@@ -146,7 +147,7 @@ export function Monitor(p:Props&{feed:Feed;page:Page;go:(page:Page)=>void;select
  if(page==='alarms'&&!selected)return <div className="dl">{panel(true)}</div>
  if(q.isPending)return <p>Učitavam objekte…</p>
  if(q.isError)return <p role="alert">{q.error.message} <button onClick={()=>q.refetch()}>Pokušaj ponovno</button></p>
- return <div className="dl">{active?<Detail alarms={panel(false,active.id)} key={active.id} {...p} d={active} back={()=>select('')}/>:page==='overview'?
+ return <div className="dl">{page==='fleet'&&<div hidden={!!active}><Fleet key={tenant} {...p} devices={devices} states={states} counts={alarmCount} open={open} suspended={!!active}/></div>}{active?<Detail alarms={panel(false,active.id)} key={active.id} {...p} d={active} back={()=>select('')}/>:page==='fleet'?null:page==='overview'?
  <div className="dashboard"><div className="dashboard-header"><div><h1>Operativni pregled</h1><p>Lokacije · {sites.length}　 Bez zadanog intervala · {devices.filter(d=>d.state==='unconfigured').length}</p></div>{p.manage&&<button className="btn" onClick={()=>go('display')}><Settings size={15}/> Uredi prikaz</button>}<button className="live-status" onClick={()=>q.refetch()}><span className="live-dot"/>Osvježi <span className="live-age">{new Date(q.dataUpdatedAt).toLocaleTimeString('hr-HR')}</span><RefreshCw size={13}/></button></div>
  <WidgetGrid config={cfg}>{{
  stats:<div className="stat-cards">{stats.map(([f,title,Icon,c])=><button key={f} className={"stat-card card kpi-"+(f||"all")} onClick={()=>list(f)}><div className={'stat-icon stat-icon-'+c}><Icon size={21}/></div><div className="stat-copy"><div className="stat-value">{devices.filter(d=>matches(d,f)).length}</div><div className="stat-label">{title}</div></div><ArrowUpRight className="drill" size={16}/><div className="ratio"><i style={{width:(100*devices.filter(d=>matches(d,f)).length/Math.max(1,devices.length))+'%'}}/></div></button>)}</div>,

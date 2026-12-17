@@ -1,6 +1,25 @@
-# Marivect 0.17.0
+# Marivect 0.18.0
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
+
+## Zajednički SCADA pregled · 0.18.0
+
+Za nadogradnju s 0.17.0 napravi sigurnosnu kopiju baze i pokreni
+
+```bash
+git pull --ff-only origin master
+sudo docker compose up -d --build
+```
+
+Servis migrate primjenjuje migraciju 0021_fleet.sql. Postavke su odvojene po organizaciji.
+
+U kartici **SCADA** svaki red predstavlja jedan uređaj. Klikom na red otvaraš njegovu shemu. Povratkom u tablicu zadržavaš pretragu i filtar. Objekti s aktivnim alarmima prikazuju se prvi.
+
+1. Administrator organizacije otvara **SCADA → Uredi stupce**. Do prvog spremanja prikazuje se do pet najčešćih ključeva kanala.
+2. Dodaj do 12 stupaca, primjerice Napon baterije, Struja, Panel i Svjetlo. Zajednički kanal povezuje uređaje koji imaju isti ključ kanala.
+3. Za uređaje s različitim ključevima izaberi objekt u **Iznimke za objekt** i odaberi njegov kanal za svaki stupac. Opcija **Prazno** isključuje vezu za taj objekt. Ponovi za ostale objekte pa klikni **Spremi za organizaciju**.
+
+Mjerenja se osvježavaju svakih 15 sekundi, a komunikacija svakih 30 sekundi. Crtica označava nepovezan kanal. Oznaka **Staro mjerenje** pojavljuje se nakon tri očekivana intervala uređaja ako je interval postavljen. Digitalna vrijednost iznad 0,5 prikazuje se kao 1. Crvena jedinica označava digitalni kanal s uključenim alarmiranjem. Stupac **Alarmi** zasebno broji aktivne događaje svih kanala uređaja.
 
 ## Napredni SCADA editor · 0.17.0
 

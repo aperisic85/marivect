@@ -834,7 +834,7 @@ function Board({member,csrf,account}:{member:Member;csrf:string;account:(setting
   client.setQueryData(queryKey,value)
  }
  }} back={()=>go('overview')}/>}
- {['overview','objects','alarms','compare','map'].includes(page)?<Monitor csrf={admin?csrf:undefined} feed={feed} tenant={tenant} request={api} page={page} go={go} selected={detail} select={select} filter={filter} setFilter={setFilter} location={location} setLocation={setLocation} manage={admin?id=>{openDevice(id);setTab('settings')}:undefined}/>:<>
+ {['overview','fleet','objects','alarms','compare','map'].includes(page)?<Monitor csrf={admin?csrf:undefined} feed={feed} tenant={tenant} request={api} page={page} go={go} selected={detail} select={select} filter={filter} setFilter={setFilter} location={location} setLocation={setLocation} manage={admin?id=>{openDevice(id);setTab('settings')}:undefined}/>:<>
  {[q,sq,cq].filter(x=>x.isError).map((x,i)=><p key={i} role="alert">{x.error?.message}</p>)}
  {page==='sites'&&sq.data&&<Sites tenant={tenant} csrf={csrf} admin={admin} sites={sq.data.sites}/>}
  {page==='catalog'&&cq.data&&<CatalogPanel tenant={tenant} csrf={csrf} admin={admin} catalog={cq.data}/>}
@@ -864,11 +864,11 @@ function App(){
  function refresh(){client.removeQueries({queryKey:['tenant']});client.setQueryData(['me'],null);setTenant('');void client.invalidateQueries({queryKey:['me']});}
  const account=(settings?:React.ReactNode)=>me.data?(<section className="toolbar"><div><strong>{me.data.user.email}</strong><p className="hint">{active?roles[active.role]:'Nema članstva'}</p></div><div><label htmlFor="tenant">Organizacija</label><select id="tenant" value={active?.tenant_id??''} onChange={e=>{void client.cancelQueries({queryKey:['tenant']});client.removeQueries({queryKey:['tenant']});setTenant(e.target.value);}}>{me.data.memberships.map(m=><option key={m.tenant_id} value={m.tenant_id}>{m.name}</option>)}</select></div>{me.data.superadmin&&<button onClick={()=>setPlatform(true)}>Organizacije</button>}{settings}<button className="secondary" onClick={async()=>{setError('');try{await api('/api/v1/auth/logout',post({},me.data!.user.csrf_token));refresh();}catch(e){setError((e as Error).message);}}}>Odjava</button>{error&&<p role="alert">{error}</p>}</section>):null;
  const management=me.data?.superadmin&&(platform||!active)
- return <main className={active||management?"signed":""}><header><div className="mark">M</div><div><h1>Marivect</h1><p>Nadzor udaljene opreme</p></div><span className="badge">0.17.0</span></header>
+ return <main className={active||management?"signed":""}><header><div className="mark">M</div><div><h1>Marivect</h1><p>Nadzor udaljene opreme</p></div><span className="badge">0.18.0</span></header>
  {me.isPending?<section role="status">Provjeravam sesiju…</section>:me.isError?<section role="alert">{me.error.message}<button onClick={()=>void me.refetch()}>Pokušaj ponovno</button></section>:!me.data?<Login done={completeLogin}/>:
  <>{management?<><div className="platformBar"><strong>Marivect · {me.data.user.email}</strong>
  <button className="secondary" onClick={async()=>{try{await api('/api/v1/auth/logout',post({},me.data!.user.csrf_token));refresh()}catch(e){setError((e as Error).message)}}}>Odjava</button>{error&&<p role="alert">{error}</p>}</div>
  <Administration name="Marivect" request={api} back={active?()=>setPlatform(false):undefined} send={async(path,data)=>{await api(path,post(data,me.data!.user.csrf_token));setPlatform(true);await me.refetch()}}/></>:active?<Board key={active.tenant_id} member={active} csrf={me.data.user.csrf_token} account={account}/>:account()}</>}
- <footer>Marivect 0.17.0 · Nadzor udaljene opreme</footer></main>;
+ <footer>Marivect 0.18.0 · Nadzor udaljene opreme</footer></main>;
 }
 createRoot(document.getElementById('root')!).render(<React.StrictMode><QueryClientProvider client={client}><App/></QueryClientProvider></React.StrictMode>);
