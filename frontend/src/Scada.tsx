@@ -4,8 +4,8 @@ import {BatteryCharging,RadioTower,Server,Power,PlugZap,Box,Fan,Thermometer,Drop
 import {nameOf,optionName,type ChannelInfo} from './channelNames'
 import './scada.css'
 
-const kinds={solar:'Solarni panel',battery:'Baterija',lamp:'Svjetiljka',switch:'Prekidač',gauge:'Instrument',status:'Indikator',value:'Mjerenje',charger:'Regulator punjenja',inverter:'Inverter',generator:'Agregat',radio:'Antena',logger:'Datalogger',pump:'Pumpa',fuse:'Osigurač',thermometer:'Temperatura',level:'Razina',text:'Tekst',junction:'Spoj',horizontal:'Vodoravni vod',vertical:'Okomiti vod'}
-const icons={solar:Sun,battery:Battery,lamp:Lightbulb,switch:ToggleLeft,gauge:Gauge,status:Radio,value:Activity,charger:BatteryCharging,inverter:PlugZap,generator:Power,radio:RadioTower,logger:Server,pump:Fan,fuse:Box,thermometer:Thermometer,level:Droplets,text:Type,junction:CircleDot,horizontal:Minus,vertical:ArrowUpDown}
+const kinds={background:'Pozadina',image:'Simbol',solar:'Solarni panel',battery:'Baterija',lamp:'Svjetiljka',switch:'Prekidač',gauge:'Instrument',status:'Indikator',value:'Mjerenje',charger:'Regulator punjenja',inverter:'Inverter',generator:'Agregat',radio:'Antena',logger:'Datalogger',pump:'Pumpa',fuse:'Osigurač',thermometer:'Temperatura',level:'Razina',text:'Tekst',junction:'Spoj',horizontal:'Vodoravni vod',vertical:'Okomiti vod'}
+const icons={background:Box,image:Box,solar:Sun,battery:Battery,lamp:Lightbulb,switch:ToggleLeft,gauge:Gauge,status:Radio,value:Activity,charger:BatteryCharging,inverter:PlugZap,generator:Power,radio:RadioTower,logger:Server,pump:Fan,fuse:Box,thermometer:Thermometer,level:Droplets,text:Type,junction:CircleDot,horizontal:Minus,vertical:ArrowUpDown}
 type Kind=keyof typeof kinds
 const groups:Record<string,Kind[]>={
  'Oprema':['battery','solar','charger','inverter','generator','lamp','switch','fuse','radio','logger','pump'],
@@ -13,11 +13,33 @@ const groups:Record<string,Kind[]>={
  'Crtanje':['text','junction','horizontal','vertical']
 }
 const off='#16a34a',on='#dc2626'
-type Item={off_color?:string;on_color?:string;id:number;kind:Kind;label:string;key:string;extra?:string[];x:number;y:number;width:number;min:number;max:number;source:number|null}
+type Band={from:number;color:string}
+type Item={height?:number;angle?:number;group?:string;image?:string;flow?:string;bands?:Band[];off_color?:string;on_color?:string;id:number;kind:Kind;label:string;key:string;extra?:string[];x:number;y:number;width:number;min:number;max:number;source:number|null}
 type Signal=ChannelInfo & {value:number|null;observed_at:string|null;alarm_priority:number}
 type Props={tenant:string;device:string;channels:Signal[];stale:boolean;csrf?:string;request:<T>(path:string,options?:RequestInit,signal?:AbortSignal)=>Promise<T>}
-const free=(all:Item[],n:Item)=>n.x>=0&&n.y>=0&&n.x+n.width<=5&&n.y<8&&!all.some(a=>a.id!==n.id&&a.y===n.y&&a.x<n.x+n.width&&n.x<a.x+a.width)
-const center=(n:Item)=>[(n.x+n.width/2)*200,n.y*160+80]
+const h=(n:Item)=>n.height??1
+const inside=(n:Item)=>n.x>=0&&n.y>=0&&n.x+n.width<=5.00001&&n.y+h(n)<=8.00001
+const free=(all:Item[],n:Item)=>inside(n)&&!all.some(a=>a.kind!=='background'&&a.id!==n.id&&a.y<n.y+h(n)&&n.y<a.y+h(a)&&a.x<n.x+n.width&&n.x<a.x+a.width)
+const center=(n:Item)=>[(n.x+n.width/2)*200,(n.y+h(n)/2)*160]
+const round=(v:number)=>Math.round(v*1000)/1000
+const adjust=(all:Item[],n:Item,changes:Partial<Item>)=>all.map(a=>{
+ if(a.id===n.id)return {...a,...changes}
+ if(n.group&&a.group===n.group)return {...a,x:round(a.x+(changes.x??n.x)-n.x),y:round(a.y+(changes.y??n.y)-n.y)}
+ return a
+})
+async function raster(file:File,bg:boolean){
+ if(!['image/png','image/svg+xml','image/jpeg','image/webp'].includes(file.type)||file.size>6*1024*1024)throw Error('Odaberi PNG, SVG, WebP ili JPEG do 6 MB.')
+ const img=new Image(),src=URL.createObjectURL(file)
+ try{
+  img.src=src;await img.decode()
+  const scale=Math.min(1,(bg?1600:400)/Math.max(img.naturalWidth,img.naturalHeight))
+  const canvas=document.createElement('canvas')
+  canvas.width=Math.max(1,Math.round(img.naturalWidth*scale))
+  canvas.height=Math.max(1,Math.round(img.naturalHeight*scale))
+  canvas.getContext('2d')!.drawImage(img,0,0,canvas.width,canvas.height)
+  return canvas.toDataURL('image/webp',0.9)
+ }finally{URL.revokeObjectURL(src)}
+}
 
 const equipment=(n:Item)=>groups.Oprema.includes(n.kind)
 const drawing=(n:Item)=>groups.Crtanje.includes(n.kind)
@@ -27,6 +49,7 @@ const renderNumber=(c:Signal)=>c.value==null?'—':c.value.toLocaleString('hr-HR
 function Reading({item:n,signals}:{item:Item;signals:Map<string,Signal>}){
  const c=signals.get(n.key)
  const SymbolIcon=icons[n.kind]
+ if(n.kind==='image')return <div className="scCustom"><img draggable={false} src={n.image} alt={n.label}/>{(n.label||c)&&<b>{n.label} {c&&renderNumber(c)}</b>}</div>
  if(drawing(n))return <div className={'scDrawing '+n.kind}>
  {n.kind!=='text'&&<i/>}{(n.label||n.kind==='text')&&<strong>{n.label||'Tekst'}</strong>}</div>
  if(!n.key)return <div className="scReading scStatic">
@@ -55,11 +78,12 @@ function Reading({item:n,signals}:{item:Item;signals:Map<string,Signal>}){
  const active=value!=null&&value>0.5
  const Icon=icons[n.kind]
  const ratio=value==null||n.max<=n.min?0:Math.min(1,Math.max(0,(value-n.min)/(n.max-n.min)))
+ const tint=value==null?undefined:n.bands?.filter(b=>value>=b.from).at(-1)?.color
  const bit=n.kind==='status'
  const status=value==null?'missing':bit&&!c?.digital?(active?'on':'off'):c?.digital?active?(c.alarm_priority?'alarm':'on'):'off':'analog'
  return <div className={'scReading '+status}>
  <span>{n.label||(c?nameOf(c):kinds[n.kind])}</span>
- <div className="scInstrument">
+ <div className="scInstrument" style={{color:tint}}>
  {bit?<span className={'scLight'+(value==null?' unknown':'')} style={{backgroundColor:value==null?'transparent':active?n.on_color??on:n.off_color??off}}>{value==null?'?':''}</span>:
  n.kind==='level'||n.kind==='thermometer'?<div className="scLevel"><Icon size={28}/><div><i style={{width:100*ratio+'%'}}/></div></div>:
  n.kind==='gauge'?<svg viewBox="-19 -3 138 70" width="110" height="54" aria-hidden="true">
@@ -94,9 +118,14 @@ export function Scada({tenant,device,request,channels,csrf,stale}:Props){
  const [template,choose]=useState('')
  const editing=!!csrf&&draft!==null
  const templates=useQuery({queryKey:['tenant',tenant,'diagrams'],enabled:editing,queryFn:({signal})=>request<{id:string;name:string}[]>(base+'/diagrams',{},signal)})
+ const libraryPath=base+'/diagram-library'
+ const library=useQuery({queryKey:['tenant',tenant,'diagram-library'],enabled:editing,queryFn:({signal})=>request<{id:string;name:string}[]>(libraryPath,{},signal)})
+ const [snap,align]=useState(false)
  const board=useRef<HTMLDivElement>(null)
- const drag=useRef<{id:number;offset:number;moved:boolean}|null>(null)
+ const drag=useRef<{id:number;dx:number;dy:number;moved:boolean}|null>(null)
  const items=editing?draft:layout.data??[]
+ const background=items.find(n=>n.kind==='background')
+ const elements=items.filter(n=>n.kind!=='background')
  const dirty=editing&&JSON.stringify(original.current)!==JSON.stringify(items)
  useEffect(()=>{
   if(!dirty)return
@@ -127,15 +156,16 @@ export function Scada({tenant,device,request,channels,csrf,stale}:Props){
  }
  const current=items.find(n=>n.id===selection)
  const signals=new Map(channels.map(c=>[c.key,c]))
- const invalid=items.filter(n=>bindings(n).some(k=>!signals.has(k))||!(n.max>n.min))
- const height=Math.max(editing?4:2,...items.map(n=>n.y+(editing?2:1)))
+ const invalid=items.filter(n=>bindings(n).some(k=>!signals.has(k))||(n.flow&&!signals.has(n.flow))||n.bands?.some((b,i,list)=>!Number.isFinite(b.from)||(i>0&&b.from<=list[i-1].from))||!(n.max>n.min))
+ const height=Math.max(editing?4:2,...items.map(n=>n.y+h(n)+(editing?1:0)))
  const rows=Math.min(8,height)
  function update(n:Item,changes:Partial<Item>){
-  const next={...n,...changes}
-  if(!free(items,next)){fail('Odaberi slobodno mjesto unutar mreže.');return}
-  fail('');set(items.map(a=>a.id===n.id?next:a))
+  const next=adjust(items,n,changes)
+  if(!next.every(inside)){fail('Element ili grupa izlazi izvan sheme.');return}
+  fail('');set(next)
  }
- function add(kind:Kind,clone?:Item,from?:Item,signal?:Signal){
+ function add(kind:Kind,clone?:Item,from?:Item,signal?:Signal,image?:string){
+  if(items.length>=40){fail("Najviše 40 elemenata po shemi.");return}
   let id=1
   while(items.some(n=>n.id===id))id++
   const slots=Array.from({length:40},(_,i)=>i)
@@ -144,20 +174,44 @@ export function Scada({tenant,device,request,channels,csrf,stale}:Props){
    slots.sort((a,b)=>distance(a)-distance(b))
   }
   for(const i of slots){
-   const n={width:1,label:'',key:signal?.key??'',min:signal?.unit==='A'?-10:0,max:signal?.unit==='V'?16:signal?.unit==='A'?10:100,...clone,id,kind,x:i%5,y:Math.floor(i/5),source:from?.id??null}
+   const n={width:1,label:'',key:signal?.key??'',min:signal?.unit==='A'?-10:0,max:signal?.unit==='V'?16:signal?.unit==='A'?10:100,image,...clone,group:'',flow:'',id,kind,x:i%5,y:Math.floor(i/5),source:from?.id??null}
    if(free(items,n)){set([...items,n]);pick(id);link(false);fail('');reveal(id);return}
   }
-  fail('Nema dovoljno slobodnog mjesta za element.')
+  const n={width:1,label:'',key:signal?.key??'',min:0,max:100,image,...clone,group:'',flow:'',id,kind,x:0,y:0,source:from?.id??null}
+  set([...items,n]);pick(id);reveal(id);link(false);fail('')
  }
  function move(e:PointerEvent<HTMLButtonElement>,n:Item){
   if(!board.current||drag.current?.id!==n.id)return
   const area=board.current.getBoundingClientRect()
-  const x=Math.floor((e.clientX-area.left)*5/area.width)-drag.current.offset
-  const y=Math.floor((e.clientY-area.top)/160)
-  if((x!==n.x||y!==n.y)&&free(items,{...n,x,y}))update(n,{x,y})
+  const step=(v:number)=>snap?Math.round(v*4)/4:round(v)
+  const x=step((e.clientX-area.left)*5/area.width-drag.current.dx)
+  const y=step((e.clientY-area.top)/160-drag.current.dy)
+  if((x!==n.x||y!==n.y)&&adjust(items,n,{x,y}).every(inside))update(n,{x,y})
+ }
+ async function upload(file:File,bg:boolean){
+  wait(true);fail('')
+  try{
+   const image=await raster(file,bg)
+   if(!bg){add('image',undefined,undefined,undefined,image);return}
+   if(!background&&items.length>=40)throw Error('Nema mjesta za pozadinu.')
+   let id=1;while(items.some(n=>n.id===id))id++
+   const next:Item={kind:'background',key:'',label:'',id:background?.id??id,x:0,y:0,width:5,height:5,min:0,max:1,source:null,image}
+   set([...elements,next])
+  }catch{fail('Provjeri format i veličinu slike (do 6 MB) te broj elemenata.')}finally{wait(false)}
+ }
+ async function manageTemplate(remove=false){
+  if(!csrf)return
+  const name=remove?'':window.prompt('Naziv predloška spremljene sheme')?.trim()
+  if(remove?!window.confirm('Izbrisati predložak iz biblioteke?'):!name)return
+  wait(true);fail('')
+  try{
+   await request(remove?libraryPath+'/'+template.slice(1):libraryPath,{method:remove?'DELETE':'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:remove?undefined:JSON.stringify({name,device})})
+   choose('');await library.refetch()
+  }catch(err){fail((err as Error).message)}finally{wait(false)}
  }
  async function save(){
   if(!csrf||busy||invalid.length)return
+  if(new Blob([JSON.stringify(items)]).size>2097152){fail('Shema je veća od 2 MB. Smanji slike.');return}
   wait(true);fail('')
   try{
    await request(url(device),{method:'PUT',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(items)})
@@ -168,9 +222,9 @@ export function Scada({tenant,device,request,channels,csrf,stale}:Props){
  async function copy(){
   wait(true);fail('')
   try{
-   const from=await request<Item[]>(url(template))
+   const from=await request<Item[]>(template.startsWith('@')?libraryPath+'/'+template.slice(1):url(template))
    const next=from.map(n=>({...n}))
-   link(false);search('');set(next);pick(next.find(n=>bindings(n).some(k=>!signals.has(k)))?.id??next[0]?.id??-1)
+   link(false);search('');set(next);pick(next.find(n=>bindings(n).some(k=>!signals.has(k)))?.id??next.find(n=>n.kind!=='background')?.id??-1)
   }catch(err){fail((err as Error).message)}finally{wait(false)}
  }
  if(layout.isPending)return <p>Učitavam shemu…</p>
@@ -187,40 +241,51 @@ export function Scada({tenant,device,request,channels,csrf,stale}:Props){
  <button className="btn" disabled={busy||!future.current.length} onClick={()=>travel(true)} title="Ctrl+Y"><Redo2 size={16}/>Ponovi</button>
  </>}
  <button className="btn" onClick={()=>expand(!large)}>{large?<Minimize2 size={16}/>:<Maximize2 size={16}/>}{large?'Smanji':'Proširi'}</button>
- {csrf&&(!editing?<button className="btn" onClick={()=>{set(items);pick(items[0]?.id??-1);fail('')}}>Uredi shemu</button>:<>
+ {csrf&&(!editing?<button className="btn" onClick={()=>{set(items);pick(elements[0]?.id??-1);fail('')}}>Uredi shemu</button>:<>
  <button className="btn" disabled={busy} onClick={()=>{if(dirty&&!window.confirm('Odbaciti nespremljene promjene sheme?'))return;set(null);fail('');pick(-1)}}>Odustani</button>
  <button className="scSave" disabled={busy||!!invalid.length} onClick={save}>Spremi shemu</button></>)}</div>
  {stale&&<p role="alert">Prijam nije redovit. Provjeri vrijeme posljednjeg mjerenja na svakom elementu.</p>}
  {error&&<p role="alert">{error}</p>}
  {editing&&<fieldset disabled={busy} className="scPalette">
  <div className="scKinds">{Object.entries(groups).map(([title,group])=><div key={title} className="scTools"><strong>{title}</strong>{group.map(k=>{const Icon=icons[k];return <button key={k} className="btn" onClick={()=>add(k)}><Icon size={16}/>{kinds[k]}</button>})}</div>)}</div>
- <div className="scTools"><select aria-label="Predložak uređaja" value={template} onChange={e=>choose(e.target.value)}><option value="">Shema drugog uređaja…</option>
+ <div className="scTools scAssets">
+ {['Simbol','Pozadina'].map((title,i)=><label className="btn" key={title}>+ {title}<input type="file" accept="image/png,image/svg+xml,image/webp,image/jpeg" onChange={e=>{const f=e.target.files?.[0];if(f)void upload(f,!!i);e.target.value=''}}/></label>)}
+ {background&&<button className="btn" onClick={()=>set(elements)}>Ukloni pozadinu</button>}
+ <label><input type="checkbox" checked={snap} onChange={e=>align(e.target.checked)}/> Poravnaj na mrežu</label>
+ <select aria-label="Odaberi element" value={selection} onChange={e=>{pick(+e.target.value);reveal(+e.target.value);link(false)}}><option value="-1">Odaberi element…</option>{elements.map(n=><option key={n.id} value={n.id}>#{n.id} · {n.label||kinds[n.kind]}</option>)}</select>
+ </div>
+ <div className="scTools"><select aria-label="Predložak uređaja" value={template} onChange={e=>choose(e.target.value)}><option value="">Biblioteka i uređaji…</option>
+ {library.data?.map(t=><option key={t.id} value={'@'+t.id}>Predložak · {t.name}</option>)}
  {templates.data?.filter(t=>t.id!==device).map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select>
- <button className="btn" disabled={!template} onClick={copy}>Zamijeni nacrt kopijom</button></div>
- {templates.isError&&<p role="alert">Dohvat predložaka nije uspio.</p>}
+ <button className="btn" disabled={!template} onClick={copy}>Učitaj kopiju</button>
+ <button className="btn" disabled={dirty||!items.length} title="Najprije spremi promjene sheme" onClick={()=>manageTemplate()}>Spremi kao predložak</button>
+ {template.startsWith('@')&&<button className="btn" onClick={()=>manageTemplate(true)}>Izbriši predložak</button>}</div>
+ {(templates.isError||library.isError)&&<p role="alert">Dohvat predložaka nije uspio.</p>}
  <small>Opremi dodijeli do tri mjerenja ili je ostavi bez kanala. Za jednu vrijednost na skali odaberi Instrument. Odabrani element možeš pomicati i strelicama tipkovnice. Vod povezuje dva elementa i ne upravlja opremom.</small>
- {invalid.length>0&&<p role="alert">Provjeri kanal ili raspon · {invalid.map(n=>'#'+n.id).join(', ')}</p>}
+ {invalid.length>0&&<p role="alert">Provjeri kanal, raspon ili redoslijed pragova · {invalid.map(n=>'#'+n.id).join(', ')}</p>}
  </fieldset>}
  {editing&&linking&&current&&<div className="scLinkTip" role="status">Odaberi izvor voda za #{current.id} · {current.label||kinds[current.kind]}. Postojeći ulazni vod bit će zamijenjen. <button className="btn" onClick={()=>link(false)}>Odustani</button></div>}
  <div className={'scBody' +(editing?' editing':'')+(linking?' linking':'')}>
  <div className="scScroll">
  {!items.length&&!editing?<p>{csrf?'Odaberi Uredi shemu i dodaj prvi element.':'Za ovaj objekt još nema spremljene sheme.'}</p>:
  <div ref={board} className="scBoard" style={{height:rows*160}}>
+ {background&&<img className="scBackground" src={background.image} alt="" draggable={false}/>}
  <svg className="scWires" viewBox={'0 0 1000 '+rows*160} preserveAspectRatio="none" aria-hidden="true">
- {items.map(n=>{const s=items.find(a=>a.id===n.source);if(!s)return null
+ {elements.map(n=>{const s=elements.find(a=>a.id===n.source);if(!s)return null
  const [x,y]=center(s),[u,v]=center(n)
  const route=y===v&&Math.abs(u-x)>300?'V'+(y-80+3)+'H'+u+'V'+v:x===u&&Math.abs(v-y)>160?'H'+(x-s.width*100+3)+'V'+v+'H'+u:'V'+(y+v)/2+'H'+u+'V'+v
- return <path key={n.id} d={'M'+x+' '+y+route} stroke={editing&&(selection===n.id||selection===s.id)?'var(--accent)':'var(--text2)'} strokeWidth={editing&&selection===n.id?4:2} vectorEffect="non-scaling-stroke" fill="none"/>})}</svg>
- {items.map(n=><button key={n.id} data-item={n.id} type="button" className={'scNode'+(editing&&n.id===selection?' picked':'')} disabled={busy||!editing}
- style={{left:n.x*20+'%',top:n.y*160,width:n.width*20+'%'}}
- onPointerDown={e=>{if(!editing||busy||linking||!board.current)return;pick(n.id);e.currentTarget.setPointerCapture(e.pointerId);drag.current={id:n.id,moved:false,offset:Math.floor((e.clientX-e.currentTarget.getBoundingClientRect().left)*5/board.current.getBoundingClientRect().width)}}}
+ const flow=stale||!n.flow?0:signals.get(n.flow)?.value??0
+ return <path className={flow>0?'scFlow':flow<0?'scFlow reverse':''} key={n.id} d={'M'+x+' '+y+route} stroke={editing&&(selection===n.id||selection===s.id)?'var(--accent)':'var(--text2)'} strokeWidth={editing&&selection===n.id?4:2} vectorEffect="non-scaling-stroke" fill="none"/>})}</svg>
+ {elements.map(n=><button key={n.id} data-item={n.id} type="button" className={'scNode'+(editing&&n.id===selection?' picked':'')} disabled={busy||!editing}
+ style={{left:n.x*20+'%',top:n.y*160,width:n.width*20+'%',height:h(n)*160,transform:'rotate('+(n.angle??0)+'deg)',zIndex:editing&&selection===n.id?3:1}}
+ onPointerDown={e=>{if(!editing||busy||linking||!board.current)return;pick(n.id);e.currentTarget.setPointerCapture(e.pointerId);drag.current={id:n.id,moved:false,dx:(e.clientX-board.current.getBoundingClientRect().left)*5/board.current.getBoundingClientRect().width-n.x,dy:(e.clientY-board.current.getBoundingClientRect().top)/160-n.y}}}
  onPointerMove={e=>move(e,n)} onLostPointerCapture={()=>{drag.current=null}} onClick={()=>{
   if(linking&&current){
    if(current.id===n.id){fail('Odaberi drugi element kao izvor.');return}
    update(current,{source:n.id});link(false)
   }else pick(n.id)
  }}
- onKeyDown={e=>{if(!linking&&e.key.startsWith('Arrow')){e.preventDefault();pick(n.id);update(n,{x:n.x+Number(e.key==='ArrowRight')-Number(e.key==='ArrowLeft'),y:n.y+Number(e.key==='ArrowDown')-Number(e.key==='ArrowUp')})}}}>
+ onKeyDown={e=>{if(!linking&&e.key.startsWith('Arrow')){e.preventDefault();pick(n.id);update(n,{x:round(n.x+(e.shiftKey?0.25:0.01)*(Number(e.key==='ArrowRight')-Number(e.key==='ArrowLeft'))),y:round(n.y+(e.shiftKey?0.25:0.01)*(Number(e.key==='ArrowDown')-Number(e.key==='ArrowUp')))})}}}>
  {editing&&<small className="scGrip"><GripVertical size={13}/>#{n.id}</small>}
  <Reading item={n} signals={signals}/>
  </button>)}</div>}
@@ -229,11 +294,11 @@ export function Scada({tenant,device,request,channels,csrf,stale}:Props){
  <strong>#{current.id} · {kinds[current.kind]}</strong>
  <div className="scActions">
  <button className="btn" onClick={()=>add(current.kind,current)}><Copy size={15}/>Dupliciraj</button>
- <button className="btn" disabled={items.length<2} aria-pressed={linking} onClick={()=>{link(!linking);fail('')}}><Link2 size={15}/>{linking?'Prekini':'Spoji vod'}</button>
+ <button className="btn" disabled={elements.length<2} aria-pressed={linking} onClick={()=>{link(!linking);fail('')}}><Link2 size={15}/>{linking?'Prekini':'Spoji vod'}</button>
  </div>
  <div className="scMoves">{([[-1,0,'←','Lijevo'],[0,-1,'↑','Gore'],[0,1,'↓','Dolje'],[1,0,'→','Desno']] as const).map(([dx,dy,arrow,title])=>{
-  const x=current.x+dx,y=current.y+dy
-  return <button key={arrow} className="btn" aria-label={title} disabled={!free(items,{...current,x,y})} onClick={()=>{update(current,{x,y});reveal(current.id)}}>{arrow}</button>
+  const x=round(current.x+dx*(snap?.25:.05)),y=round(current.y+dy*(snap?.25:.05))
+  return <button key={arrow} className="btn" aria-label={title} disabled={!adjust(items,current,{x,y}).every(inside)} onClick={()=>{update(current,{x,y});reveal(current.id)}}>{arrow}</button>
  })}</div>
  {!drawing(current)&&<>
  {channels.length>0&&<input type="search" aria-label="Pretraži kanale" placeholder="Naziv, jedinica ili ključ…" value={filter} onChange={e=>search(e.target.value)}/>}
@@ -262,10 +327,23 @@ export function Scada({tenant,device,request,channels,csrf,stale}:Props){
  <small>Boja prikaza ne mijenja prioritet alarma.</small></div>}
  </>}
  <label>Natpis<input value={current.label} placeholder={equipment(current)||!current.key?kinds[current.kind]:"Naziv iz kanala"} maxLength={48} onChange={e=>update(current,{label:e.target.value})}/></label>
- <label>Vod od elementa<select value={current.source??''} onChange={e=>update(current,{source:Number(e.target.value)||null})}><option value="">Bez voda</option>{items.filter(n=>n!==current).map(n=><option key={n.id} value={n.id}>#{n.id} · {n.label||kinds[n.kind]}</option>)}</select></label>
- <label>Širina<select value={current.width} onChange={e=>update(current,{width:Number(e.target.value)})}><option value="1">Jedno polje</option><option value="2">Dva polja</option></select></label>
+ <label>Vod od elementa<select value={current.source??''} onChange={e=>update(current,{source:Number(e.target.value)||null})}><option value="">Bez voda</option>{elements.filter(n=>n!==current).map(n=><option key={n.id} value={n.id}>#{n.id} · {n.label||kinds[n.kind]}</option>)}</select></label>
+ {current.source!=null&&<label>Smjer toka prema kanalu<select value={current.flow??''} onChange={e=>update(current,{flow:e.target.value})}><option value="">Bez animacije</option>{channels.map(c=><option key={c.key} value={c.key}>{optionName(c)}</option>)}</select></label>}
+ <details open className="scGeometry"><summary>Položaj i dimenzije</summary>
+ <label>Širina · {Math.round(current.width*20)} %<input type="range" min={drawing(current)?.25:1} max={5-current.x} step="0.05" value={current.width} onChange={e=>update(current,{width:+e.target.value})}/></label>
+ <label>Visina · {Math.round(h(current)*160)} px<input type="range" min={drawing(current)?.25:1} max={Math.min(4,8-current.y)} step="0.05" value={h(current)} onChange={e=>update(current,{height:+e.target.value})}/></label>
+ <label>Rotacija · {current.angle??0}°<input type="range" min="-180" max="180" step="5" value={current.angle??0} onChange={e=>update(current,{angle:+e.target.value})}/></label>
+ <label>Grupa za pomicanje<input maxLength={32} placeholder="Npr. Napajanje" list="scGroups" value={current.group??''} onChange={e=>update(current,{group:e.target.value})}/></label>
+ <datalist id="scGroups">{[...new Set(elements.map(n=>n.group).filter(Boolean))].map(g=><option key={g} value={g}/>)}</datalist>
+ </details>
+ {scaled(current)&&<div className="scBands"><strong>Boje od zadane vrijednosti</strong>
+ {(current.bands??[]).map((b,i)=><div key={i}>
+ <input type="number" step="any" aria-label={'Prag '+(i+1)} value={Number.isNaN(b.from)?'':b.from} onChange={e=>update(current,{bands:current.bands!.map((a,j)=>i===j?{...a,from:e.target.valueAsNumber}:a)})}/>
+ <input type="color" aria-label={'Boja '+(i+1)} value={b.color} onChange={e=>update(current,{bands:current.bands!.map((a,j)=>i===j?{...a,color:e.target.value}:a)})}/>
+ <button className="btn" aria-label="Ukloni prag" onClick={()=>update(current,{bands:current.bands!.filter((_,j)=>i!==j)})}>×</button></div>)}
+ <button className="btn" disabled={(current.bands?.length??0)>=6} onClick={()=>update(current,{bands:[...current.bands??[],{from:current.bands?.length?current.bands.at(-1)!.from+1:current.min,color:'#14926e'}]})}>+ Prag boje</button></div>}
  {scaled(current)&&<div className="scRange">{(['min','max'] as const).map(k=><label key={k}>{k}<input type="number" step="any" value={Number.isNaN(current[k])?'':current[k]} onChange={e=>update(current,{[k]:e.target.valueAsNumber})}/></label>)}</div>}
- <button className="btn" onClick={()=>{link(false);set(items.filter(n=>n!==current).map(n=>n.source===current.id?{...n,source:null}:n));pick(-1);fail('')}}><Trash2 size={15}/> Ukloni element</button>
+ <button className="btn" onClick={()=>{link(false);set(items.filter(n=>n!==current).map(n=>n.source===current.id?{...n,source:null,flow:''}:n));pick(-1);fail('')}}><Trash2 size={15}/> Ukloni element</button>
  </fieldset>}
  </div></div>
 }

@@ -23,7 +23,7 @@ async function api<T>(url:string,options:RequestInit={},signal?:AbortSignal):Pro
  if(r.status===401&&!url.endsWith('/login')){client.removeQueries({queryKey:['tenant']});void client.invalidateQueries({queryKey:['me']});}
  if(url.endsWith('/display')&&(r.status===405||(r.status===422&&!code)))throw new Error('API ne prihvaća ovaj format postavki. Ažuriraj API i frontend zajedno pa osvježi stranicu.')
  const messages:Record<string,string>={
- invalid_diagram:'Provjeri položaj elemenata, raspon i odabrane kanale.',invalid_formula:'Provjeri izvore, operaciju i dijeljenje nulom.',invalid_color:'Boja mora biti u obliku #RRGGBB.',invalid_display:'Provjeri postavke prikaza, raspored i kanale odabranih uređaja.',
+ diagram_name:'Naziv je zauzet ili shema nije spremljena.',invalid_diagram:'Provjeri položaj elemenata, raspon i odabrane kanale.',invalid_formula:'Provjeri izvore, operaciju i dijeljenje nulom.',invalid_color:'Boja mora biti u obliku #RRGGBB.',invalid_display:'Provjeri postavke prikaza, raspored i kanale odabranih uređaja.',
  organization_exists:'Naziv organizacije već postoji.',organization_missing:'Organizacija nije pronađena.',
  invalid_account:'Provjeri naziv, e-mail i duljinu lozinke.',admin_missing:'Nema aktivnog administratora s tom adresom.',
  already_member:'Račun je već član ove organizacije.',email_unavailable:'E-mail je zauzet. Odaberi drugu adresu ili poveži postojećeg administratora.',
@@ -864,11 +864,11 @@ function App(){
  function refresh(){client.removeQueries({queryKey:['tenant']});client.setQueryData(['me'],null);setTenant('');void client.invalidateQueries({queryKey:['me']});}
  const account=(settings?:React.ReactNode)=>me.data?(<section className="toolbar"><div><strong>{me.data.user.email}</strong><p className="hint">{active?roles[active.role]:'Nema članstva'}</p></div><div><label htmlFor="tenant">Organizacija</label><select id="tenant" value={active?.tenant_id??''} onChange={e=>{void client.cancelQueries({queryKey:['tenant']});client.removeQueries({queryKey:['tenant']});setTenant(e.target.value);}}>{me.data.memberships.map(m=><option key={m.tenant_id} value={m.tenant_id}>{m.name}</option>)}</select></div>{me.data.superadmin&&<button onClick={()=>setPlatform(true)}>Organizacije</button>}{settings}<button className="secondary" onClick={async()=>{setError('');try{await api('/api/v1/auth/logout',post({},me.data!.user.csrf_token));refresh();}catch(e){setError((e as Error).message);}}}>Odjava</button>{error&&<p role="alert">{error}</p>}</section>):null;
  const management=me.data?.superadmin&&(platform||!active)
- return <main className={active||management?"signed":""}><header><div className="mark">M</div><div><h1>Marivect</h1><p>Nadzor udaljene opreme</p></div><span className="badge">0.16.0</span></header>
+ return <main className={active||management?"signed":""}><header><div className="mark">M</div><div><h1>Marivect</h1><p>Nadzor udaljene opreme</p></div><span className="badge">0.17.0</span></header>
  {me.isPending?<section role="status">Provjeravam sesiju…</section>:me.isError?<section role="alert">{me.error.message}<button onClick={()=>void me.refetch()}>Pokušaj ponovno</button></section>:!me.data?<Login done={completeLogin}/>:
  <>{management?<><div className="platformBar"><strong>Marivect · {me.data.user.email}</strong>
  <button className="secondary" onClick={async()=>{try{await api('/api/v1/auth/logout',post({},me.data!.user.csrf_token));refresh()}catch(e){setError((e as Error).message)}}}>Odjava</button>{error&&<p role="alert">{error}</p>}</div>
  <Administration name="Marivect" request={api} back={active?()=>setPlatform(false):undefined} send={async(path,data)=>{await api(path,post(data,me.data!.user.csrf_token));setPlatform(true);await me.refetch()}}/></>:active?<Board key={active.tenant_id} member={active} csrf={me.data.user.csrf_token} account={account}/>:account()}</>}
- <footer>Marivect 0.16.0 · Nadzor udaljene opreme</footer></main>;
+ <footer>Marivect 0.17.0 · Nadzor udaljene opreme</footer></main>;
 }
 createRoot(document.getElementById('root')!).render(<React.StrictMode><QueryClientProvider client={client}><App/></QueryClientProvider></React.StrictMode>);

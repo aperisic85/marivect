@@ -1,6 +1,26 @@
-# Marivect 0.16.0
+# Marivect 0.17.0
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
+
+## Napredni SCADA editor · 0.17.0
+
+Za nadogradnju s 0.16.0 napravi sigurnosnu kopiju i pokreni
+
+```bash
+git pull --ff-only origin master
+sudo docker compose up -d --build
+```
+
+Migracija 0020 dodaje biblioteku predložaka organizacije. Ažuriraj i frontend i backend te osvježi preglednik s Ctrl+F5. Nema novih varijabli u `.env`.
+
+Otvori **Objekti → objekt → SCADA → Uredi shemu**.
+
+- Slobodno povuci element ili uključi **Poravnaj na mrežu**. Za male pomake koristi strelice tipkovnice, a za veće Shift i strelice. Preklopljene elemente možeš dohvatiti preko **Odaberi element**.
+- U **Položaj i dimenzije** postavi širinu, visinu i rotaciju. Za zajedničko pomicanje upiši isti naziv grupe na više elemenata. Obriši naziv za izdvajanje. Dimenzije i rotacija uređuju se pojedinačno.
+- **+ Simbol** i **+ Pozadina** prihvaćaju PNG, SVG, WebP i JPEG do 6 MB po datoteci. Preglednik rasterizira sliku prije spremanja. Simbol može prikazati očitanje kanala. Slike su dio sheme, a cijela shema smije imati do 2 MB i 40 elemenata uključujući pozadinu.
+- Za instrument, temperaturu i razinu koristi **+ Prag boje**. Unesi do šest rastućih vrijednosti. Vrijedi boja najvećeg dosegnutog praga. Ispod prvog praga vrijedi osnovna boja. Ovo ne mijenja pravila alarma.
+- Na odredišnom elementu s ulaznim vodom odaberi **Smjer toka prema kanalu**. Pozitivna vrijednost animira vod od izvora prema odredištu, negativna obrnuto. Nula, nedostupna vrijednost ili kašnjenje prijama uređaja zaustavljaju tok. Koristi kanal s odgovarajućim predznakom. Prikaz je ilustrativan.
+- Spremi shemu, ponovno otvori editor i klikni **Spremi kao predložak**. Na drugom uređaju izaberi predložak iz biblioteke, klikni **Učitaj kopiju**, provjeri mjerne kanale i spremi. Brisanje predloška ne briše sheme uređaja.
 
 ## Napredni alarmi · 0.16.0
 
@@ -45,7 +65,7 @@ Otvaranje objekta odmah prikazuje **SCADA** shemu. Slijede **Pregled**, **Grafov
 
 - Odaberi element pa **Dupliciraj**. Kopija zadržava kanale, natpis, širinu i raspon. Postavlja se na prvo slobodno mjesto bez ulaznog voda.
 - Za povezivanje odaberi odredišni element, klikni **Spoji vod** pa odaberi izvor na shemi. Time se zamjenjuje postojeći ulazni vod. Tipka Esc prekida povezivanje.
-- U svojstvima elementa filtriraj kanale po nazivu, jedinici ili ključu pa odaberi mjerenje. Strelice pomiču element na susjedno slobodno polje.
+- U svojstvima elementa filtriraj kanale po nazivu, jedinici ili ključu pa odaberi mjerenje. Strelicama precizno pomiči element.
 - **Poništi** i **Ponovi** čuvaju do 50 poteza tijekom uređivanja. Prečaci Ctrl+Z i Ctrl+Y rade kad je fokus u editoru izvan polja za unos. Jedno povlačenje računa se kao jedan potez.
 - Odaberi **Spremi shemu** prije promjene objekta ili kartice. Povijest poteza završava spremanjem ili odbacivanjem nacrta.
 
@@ -63,10 +83,10 @@ Compose primjenjuje migracije 0017 i 0018 koje još nisu izvršene. Nema novih v
    - **Baterija, solarni panel, svjetiljka i prekidač** predstavljaju opremu. Na jedan simbol možeš vezati do tri različita kanala. Za bateriju u polju **Mjerenje 1** odaberi napon, zatim u **Mjerenje 2** struju, a po želji u **Mjerenje 3** temperaturu. Ako se vremena razlikuju, prikazano je najstarije očitanje. Crtica označava nedostupnu vrijednost. Alarm je označen tekstom i bojom.
    - **Instrument** prikazuje jednu vrijednost na skali s podesivim minimumom i maksimumom. Za broj bez skale odaberi **Mjerenje**. Napon baterije ne preračunava se u postotak napunjenosti.
    - Postojeće sheme zadržavaju prvi kanal. Za uklanjanje pojedinačnog kanala odaberi **Ukloni mjerenje**. Kad ostane jedan, odaberi **Bez kanala**.
-3. Povuci element na slobodno polje ili ga pomakni strelicama tipkovnice. Mreža ima pet stupaca i najviše osam redaka. Element zauzima jedno ili dva polja. Na uskom ekranu pomiči shemu unutar okvira.
+3. Povuci element na željeno mjesto ili ga pomakni strelicama tipkovnice. Na uskom ekranu pomiči shemu unutar okvira.
 4. Odaberi **Vod od elementa** za crtanje veze. Veze su grafičke. Prekidači prikazuju očitanje i ne šalju naredbe uređaju.
 5. Klikni **Spremi shemu** prije odlaska s kartice. Promjene vidi cijela organizacija. Operater i korisnik s pravom pregleda mogu otvoriti i proširiti prikaz. Vrijednosti se osvježavaju svakih 15 sekundi. Provjeri vrijeme očitanja, posebno kod prekida komunikacije.
-6. Za kopiranje na drugi uređaj otvori njegov editor i odaberi spremljenu shemu iz iste organizacije. **Zamijeni nacrt kopijom** zamjenjuje nespremljeni nacrt. Kanali se pridružuju po ključu. Provjeri jedinice, raspone i poveži ili ukloni sve nedostajuće kanale prije spremanja. Naknadne promjene izvornika ne utječu na kopiju.
+6. Za kopiranje na drugi uređaj otvori njegov editor i odaberi spremljenu shemu iz iste organizacije. **Učitaj kopiju** zamjenjuje nespremljeni nacrt. Kanali se pridružuju po ključu. Provjeri jedinice, raspone i poveži ili ukloni sve nedostajuće kanale prije spremanja. Naknadne promjene izvornika ne utječu na kopiju.
 
 ## Virtualni kanali · 0.14.0
 
