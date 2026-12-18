@@ -4,19 +4,19 @@ import {BatteryCharging,RadioTower,Server,Power,PlugZap,Box,Fan,Thermometer,Drop
 import {nameOf,optionName,type ChannelInfo} from './channelNames'
 import './scada.css'
 
-const kinds={background:'Pozadina',image:'Simbol',solar:'Solarni panel',battery:'Baterija',lamp:'Svjetiljka',switch:'Prekidač',gauge:'Instrument',status:'Indikator',value:'Mjerenje',charger:'Regulator punjenja',inverter:'Inverter',generator:'Agregat',radio:'Antena',logger:'Datalogger',pump:'Pumpa',fuse:'Osigurač',thermometer:'Temperatura',level:'Razina',text:'Tekst',junction:'Spoj',horizontal:'Vodoravni vod',vertical:'Okomiti vod'}
-const icons={background:Box,image:Box,solar:Sun,battery:Battery,lamp:Lightbulb,switch:ToggleLeft,gauge:Gauge,status:Radio,value:Activity,charger:BatteryCharging,inverter:PlugZap,generator:Power,radio:RadioTower,logger:Server,pump:Fan,fuse:Box,thermometer:Thermometer,level:Droplets,text:Type,junction:CircleDot,horizontal:Minus,vertical:ArrowUpDown}
+const kinds={background:'Pozadina',image:'Simbol',solar:'Solarni panel',battery:'Baterija',beacon:'Pomorsko svjetlo',lamp:'Svjetiljka',switch:'Prekidač',gauge:'Instrument',status:'Indikator',value:'Mjerenje',charger:'Regulator punjenja',inverter:'Inverter',generator:'Agregat',radio:'Antena',logger:'Datalogger',pump:'Pumpa',fuse:'Osigurač',thermometer:'Temperatura',level:'Razina',text:'Tekst',junction:'Spoj',horizontal:'Vodoravni vod',vertical:'Okomiti vod'}
+const icons={background:Box,image:Box,solar:Sun,battery:Battery,beacon:RadioTower,lamp:Lightbulb,switch:ToggleLeft,gauge:Gauge,status:Radio,value:Activity,charger:BatteryCharging,inverter:PlugZap,generator:Power,radio:RadioTower,logger:Server,pump:Fan,fuse:Box,thermometer:Thermometer,level:Droplets,text:Type,junction:CircleDot,horizontal:Minus,vertical:ArrowUpDown}
 type Kind=keyof typeof kinds
 const groups:Record<string,Kind[]>={
- 'Oprema':['battery','solar','charger','inverter','generator','lamp','switch','fuse','radio','logger','pump'],
+ 'Oprema':['battery','solar','charger','inverter','generator','beacon','lamp','switch','fuse','radio','logger','pump'],
  'Prikazi':['gauge','status','value','thermometer','level'],
  'Crtanje':['text','junction','horizontal','vertical']
 }
 const off='#16a34a',on='#dc2626'
 type Band={from:number;color:string}
-type Item={height?:number;angle?:number;group?:string;image?:string;flow?:string;bands?:Band[];off_color?:string;on_color?:string;id:number;kind:Kind;label:string;key:string;extra?:string[];x:number;y:number;width:number;min:number;max:number;source:number|null}
+type Item={drive?:string;threshold?:number;cycle?:number;invert?:boolean;height?:number;angle?:number;group?:string;image?:string;flow?:string;bands?:Band[];off_color?:string;on_color?:string;id:number;kind:Kind;label:string;key:string;extra?:string[];x:number;y:number;width:number;min:number;max:number;source:number|null}
 type Signal=ChannelInfo & {value:number|null;observed_at:string|null;alarm_priority:number}
-type Props={tenant:string;device:string;channels:Signal[];stale:boolean;csrf?:string;request:<T>(path:string,options?:RequestInit,signal?:AbortSignal)=>Promise<T>}
+type Props={period:number|null;tenant:string;device:string;channels:Signal[];stale:boolean;csrf?:string;request:<T>(path:string,options?:RequestInit,signal?:AbortSignal)=>Promise<T>}
 const h=(n:Item)=>n.height??1
 const inside=(n:Item)=>n.x>=0&&n.y>=0&&n.x+n.width<=5.00001&&n.y+h(n)<=8.00001
 const free=(all:Item[],n:Item)=>inside(n)&&!all.some(a=>a.kind!=='background'&&a.id!==n.id&&a.y<n.y+h(n)&&n.y<a.y+h(a)&&a.x<n.x+n.width&&n.x<a.x+a.width)
@@ -46,15 +46,35 @@ const drawing=(n:Item)=>groups.Crtanje.includes(n.kind)
 const scaled=(n:Item)=>['gauge','level','thermometer'].includes(n.kind)
 const bindings=(n:Item)=>n.key?[n.key,...n.extra??[]]:[]
 const renderNumber=(c:Signal)=>c.value==null?'—':c.value.toLocaleString('hr-HR',{maximumFractionDigits:4})+' '+c.unit
-function Reading({item:n,signals}:{item:Item;signals:Map<string,Signal>}){
+const dynamic=(n:Item)=>['beacon','lamp','pump','generator','solar','battery'].includes(n.kind)
+function EquipmentIcon({n,value,size}:{n:Item;value:number|null;size:number}){
+ const Icon=n.kind==='pump'||n.kind==='generator'&&n.drive?Fan:icons[n.kind]
+ const charge=n.kind==='battery'
+ const light=n.kind==='lamp'||n.kind==='beacon'
+ const signed=(value??0)*(n.invert?-1:1)
+ const direction=value==null?null:signed>(n.threshold??0)?1:charge&&signed<-(n.threshold??0)?-1:0
+ const active=!!direction
+ const state=direction==null?'Bez svježeg podatka':charge?(direction===1?'Punjenje':direction===-1?'Pražnjenje':'Mirovanje'):active?'Uključeno':'Isključeno'
+ const color=direction==null?'var(--text2)':direction===-1?'#e98723':active?(light?'#eab308':'var(--success)'):'var(--text2)'
+ const shape=n.kind==='beacon'?<svg width={size} height={size} viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+ <path d="M10 37h20M14 37l3-19h6l3 19M13 18h14M15 8l5-4 5 4zM16 8v10h8V8M15 27l10 4"/>
+ <circle cx="20" cy="13" r="3" fill="currentColor"/>
+ {active&&<path className="scBeam" d="M12 12L1 8v10l11-4M28 12l11-4v10l-11-4" fill="currentColor" stroke="none"/>}
+ </svg>:<Icon size={size} strokeWidth={1.7}/>
+ if(!n.drive)return shape
+ return <span className={'scLive '+n.kind+(active?' moving':'')+(direction===-1?' discharge':'')}
+ style={{color,animationDuration:(n.cycle??1)+'s'}} title={state}>
+ {shape}<em>{state}</em></span>
+}
+function Reading({item:n,signals,drive}:{item:Item;signals:Map<string,Signal>;drive:number|null}){
  const c=signals.get(n.key)
  const SymbolIcon=icons[n.kind]
  if(n.kind==='image')return <div className="scCustom"><img draggable={false} src={n.image} alt={n.label}/>{(n.label||c)&&<b>{n.label} {c&&renderNumber(c)}</b>}</div>
  if(drawing(n))return <div className={'scDrawing '+n.kind}>
  {n.kind!=='text'&&<i/>}{(n.label||n.kind==='text')&&<strong>{n.label||'Tekst'}</strong>}</div>
  if(!n.key)return <div className="scReading scStatic">
- <SymbolIcon size={38} strokeWidth={1.5}/><strong>{n.label||kinds[n.kind]}</strong>
- <small>Bez mjerenja</small></div>
+ {dynamic(n)?<EquipmentIcon n={n} value={drive} size={40}/>:<SymbolIcon size={38} strokeWidth={1.5}/>}<strong>{n.label||kinds[n.kind]}</strong>
+ <small>{n.drive?optionName(signals.get(n.drive)):"Bez mjerenja"}</small></div>
  if(equipment(n)){
   const list=bindings(n).map(k=>signals.get(k))
   const alarm=list.some(s=>s?.digital&&s.alarm_priority&&s.value===1)
@@ -62,7 +82,7 @@ function Reading({item:n,signals}:{item:Item;signals:Map<string,Signal>}){
   const earliest=Math.min(...times)
   const caption=n.label||kinds[n.kind]
   return <div className={'scReading scEquipment'+(alarm?' alarm':'')}>
-   <div className="scTag"><SymbolIcon size={20}/><span>{caption}</span></div>
+   <div className="scTag"><EquipmentIcon n={n} value={drive} size={n.drive?26:20}/><span>{caption}</span></div>
    {list.map((s,i)=>{
     const status=s?.digital&&s.alarm_priority&&s.value===1
     const name=s?nameOf(s):'Nepovezan kanal'
@@ -99,7 +119,7 @@ function Reading({item:n,signals}:{item:Item;signals:Map<string,Signal>}){
  </div>
 }
 
-export function Scada({tenant,device,request,channels,csrf,stale}:Props){
+export function Scada({period,tenant,device,request,channels,csrf,stale}:Props){
  const client=useQueryClient()
  const base='/api/v1/tenants/'+tenant
  const url=(d:string)=>base+'/devices/'+d+'/diagram'
@@ -156,7 +176,14 @@ export function Scada({tenant,device,request,channels,csrf,stale}:Props){
  }
  const current=items.find(n=>n.id===selection)
  const signals=new Map(channels.map(c=>[c.key,c]))
- const invalid=items.filter(n=>bindings(n).some(k=>!signals.has(k))||(n.flow&&!signals.has(n.flow))||n.bands?.some((b,i,list)=>!Number.isFinite(b.from)||(i>0&&b.from<=list[i-1].from))||!(n.max>n.min))
+ function live(key?:string){
+  const c=key?signals.get(key):undefined
+  if(stale||!c?.observed_at||c.value==null)return null
+  const age=Date.now()-Date.parse(c.observed_at)
+  if(!Number.isFinite(age)||age< -60000||(period&&age>period*3000))return null
+  return c.digital?Number(c.value>0.5):c.value
+ }
+ const invalid=items.filter(n=>(n.drive&&!signals.has(n.drive))||bindings(n).some(k=>!signals.has(k))||(n.flow&&!signals.has(n.flow))||n.bands?.some((b,i,list)=>!Number.isFinite(b.from)||(i>0&&b.from<=list[i-1].from))||!(n.max>n.min))
  const height=Math.max(editing?4:2,...items.map(n=>n.y+h(n)+(editing?1:0)))
  const rows=Math.min(8,height)
  function update(n:Item,changes:Partial<Item>){
@@ -274,7 +301,7 @@ export function Scada({tenant,device,request,channels,csrf,stale}:Props){
  {elements.map(n=>{const s=elements.find(a=>a.id===n.source);if(!s)return null
  const [x,y]=center(s),[u,v]=center(n)
  const route=y===v&&Math.abs(u-x)>300?'V'+(y-80+3)+'H'+u+'V'+v:x===u&&Math.abs(v-y)>160?'H'+(x-s.width*100+3)+'V'+v+'H'+u:'V'+(y+v)/2+'H'+u+'V'+v
- const flow=stale||!n.flow?0:signals.get(n.flow)?.value??0
+ const flow=live(n.flow)??0
  return <path className={flow>0?'scFlow':flow<0?'scFlow reverse':''} key={n.id} d={'M'+x+' '+y+route} stroke={editing&&(selection===n.id||selection===s.id)?'var(--accent)':'var(--text2)'} strokeWidth={editing&&selection===n.id?4:2} vectorEffect="non-scaling-stroke" fill="none"/>})}</svg>
  {elements.map(n=><button key={n.id} data-item={n.id} type="button" className={'scNode'+(editing&&n.id===selection?' picked':'')} disabled={busy||!editing}
  style={{left:n.x*20+'%',top:n.y*160,width:n.width*20+'%',height:h(n)*160,transform:'rotate('+(n.angle??0)+'deg)',zIndex:editing&&selection===n.id?3:1}}
@@ -287,7 +314,7 @@ export function Scada({tenant,device,request,channels,csrf,stale}:Props){
  }}
  onKeyDown={e=>{if(!linking&&e.key.startsWith('Arrow')){e.preventDefault();pick(n.id);update(n,{x:round(n.x+(e.shiftKey?0.25:0.01)*(Number(e.key==='ArrowRight')-Number(e.key==='ArrowLeft'))),y:round(n.y+(e.shiftKey?0.25:0.01)*(Number(e.key==='ArrowDown')-Number(e.key==='ArrowUp')))})}}}>
  {editing&&<small className="scGrip"><GripVertical size={13}/>#{n.id}</small>}
- <Reading item={n} signals={signals}/>
+ <Reading item={n} signals={signals} drive={live(n.drive)}/>
  </button>)}</div>}
  </div>
  {editing&&current&&<fieldset className="scInspector" disabled={busy}>
@@ -317,6 +344,20 @@ export function Scada({tenant,device,request,channels,csrf,stale}:Props){
    {channels.filter(c=>key===c.key||(!selected.includes(c.key)&&(optionName(c)+' '+c.key).toLowerCase().includes(filter.trim().toLowerCase()))).map(c=><option key={c.key} value={c.key}>{optionName(c)}</option>)}
   </select></label>
  })}
+ {dynamic(current)&&<fieldset className="scMotion">
+ <legend>Animacija opreme</legend>
+ <label>Upravljački kanal<select value={current.drive??''} onChange={e=>update(current,{drive:e.target.value,threshold:0,invert:false})}>
+ <option value="">Bez animacije</option>
+ {current.drive&&!signals.has(current.drive)&&<option value={current.drive}>Nedostupan kanal</option>}
+ {channels.filter(c=>current.kind!=='battery'||!c.digital).map(c=><option key={c.key} value={c.key}>{optionName(c)}</option>)}
+ </select></label>
+ {current.drive&&<>
+ {!signals.get(current.drive)?.digital&&<label>Prag ({signals.get(current.drive)?.unit||'vrijednost'})<input type="number" step="any" min={0} value={current.threshold??0} onChange={e=>update(current,{threshold:Math.max(0,Number(e.target.value)||0)})}/></label>}
+ {current.kind==='battery'&&<label><input type="checkbox" checked={!!current.invert} onChange={e=>update(current,{invert:e.target.checked})}/> Negativna struja znači punjenje</label>}
+ <label>Period animacije (s)<select value={current.cycle??1} onChange={e=>update(current,{cycle:Number(e.target.value)})}>{[0.5,1,1.5,2,3,4,5,6,8,10,12,15,20,30,60].map(v=><option key={v} value={v}>{v}</option>)}</select></label>
+ <small>{current.kind==='battery'?'Odaberi struju baterije. Unutar ± praga prikazuje se mirovanje.':signals.get(current.drive)?.digital?'Stanje 1 pokreće animaciju.':'Animacija kreće iznad praga.'} Period je samo za prikaz.</small>
+ </>}
+ </fieldset>}
  {equipment(current)&&<div className="scInstruments">
  {bindings(current).map(k=>signals.get(k)).map(c=>c&&!c.digital&&<button key={c.key} className="btn" onClick={()=>add('gauge',undefined,current,c)}><Gauge size={16}/>+ Instrument · {nameOf(c)}</button>)}
  <button className="btn" onClick={()=>add('gauge',undefined,current)}><Gauge size={16}/>+ Prazni instrument</button>

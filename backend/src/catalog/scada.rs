@@ -43,6 +43,14 @@ struct Node {
     #[serde(default)]
     flow: String,
     #[serde(default)]
+    drive: String,
+    #[serde(default)]
+    threshold: f64,
+    #[serde(default)]
+    invert: bool,
+    #[serde(default = "one")]
+    cycle: f64,
+    #[serde(default)]
     image: String,
     #[serde(default)]
     bands: Vec<Band>,
@@ -121,7 +129,7 @@ async fn save(
     let ids: HashSet<u16> = nodes.iter().map(|n| n.id).collect();
     let backgrounds = nodes.iter().filter(|n| n.kind == "background").count();
     if backgrounds > 1 || nodes.len() > 40 || ids.len() != nodes.len() || nodes.iter().any(|n| {
-        !matches!(n.kind.as_str(), "solar" | "battery" | "lamp" | "switch" | "gauge" | "status" | "value"
+        !matches!(n.kind.as_str(), "solar" | "battery" | "lamp" | "beacon" | "switch" | "gauge" | "status" | "value"
             | "charger" | "inverter" | "generator" | "radio" | "logger" | "pump" | "fuse"
             | "thermometer" | "level" | "image" | "background" | "text" | "junction" | "horizontal" | "vertical")
             || n.off_color.as_deref().is_some_and(|c| !super::valid_color(c))
@@ -129,7 +137,7 @@ async fn save(
             || (matches!(n.kind.as_str(), "background" | "text" | "junction" | "horizontal" | "vertical") && !n.key.is_empty())
             || n.label.chars().count() > 48 || n.label.chars().any(char::is_control)
             || (!n.key.is_empty() && !keys.contains(&n.key))
-            || (!n.extra.is_empty() && (n.key.is_empty() || !matches!(n.kind.as_str(), "battery" | "solar" | "lamp" | "switch"
+            || (!n.extra.is_empty() && (n.key.is_empty() || !matches!(n.kind.as_str(), "battery" | "solar" | "lamp" | "beacon" | "switch"
                 | "charger" | "inverter" | "generator" | "radio" | "logger" | "pump" | "fuse")))
             || n.extra.len() > 2
             || n.extra.iter().enumerate().any(|(i,k)| k == &n.key || !keys.contains(k) || n.extra[..i].contains(k))
@@ -138,6 +146,10 @@ async fn save(
             || !(0.25..=5.0).contains(&n.width) || !(0.25..=8.0).contains(&n.height)
             || n.x < 0.0 || n.y < 0.0 || n.x+n.width > 5.00001 || n.y+n.height > 8.00001
             || !(-180..=180).contains(&n.angle) || n.group.chars().count()>32
+            || !(0.5..=60.0).contains(&n.cycle)
+            || n.threshold < 0.0
+            || (!n.drive.is_empty() && (!keys.contains(&n.drive) ||
+                !matches!(n.kind.as_str(), "lamp" | "beacon" | "battery" | "solar" | "pump" | "generator")))
             || (!n.flow.is_empty() && !keys.contains(&n.flow))
             || n.bands.len()>6 || n.bands.iter().any(|b| !super::valid_color(&b.color))
             || n.bands.windows(2).any(|w| w[0].from>=w[1].from)

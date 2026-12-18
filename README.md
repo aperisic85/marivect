@@ -1,6 +1,24 @@
-# Marivect 0.19.0
+# Marivect 0.20.0
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
+
+## Dinamička SCADA oprema · 0.20.0
+
+Za nadogradnju s 0.19.0 pokreni `git pull --ff-only origin master` i `sudo docker compose up -d --build`. Ažuriraj API i frontend zajedno. Nema nove migracije. Postojeće sheme zadržavaju prikaz dok ne odabereš kanal animacije.
+
+Otvori objekt, odaberi **SCADA → Uredi shemu** i odaberi simbol opreme. U **Animacija opreme** odaberi upravljački kanal. On je neovisan o tri prikazana mjerenja i ne šalje naredbe uređaju.
+
+| Element | Primjer postavki |
+|---|---|
+| Pomorsko svjetlo | Digitalni status rada ili struja svjetla iznad praga. Snop bljeska u zadanom periodu. |
+| Svjetiljka | Aktivno stanje pokreće pulsiranje. |
+| Baterija | Struja šanta, prag 0,05 A za mirovanje između −0,05 i +0,05 A. Uključi obrnuti predznak ako punjenje daje negativnu struju. |
+| Pumpa i agregat | Vrtnja po statusu rada ili mjerenju iznad praga. |
+| Solarni panel | Odaberi struju ili snagu proizvodnje za prikaz aktivnosti. |
+
+Digitalna vrijednost iznad 0,5 uključuje animaciju. Odabrani period je vizualni prikaz, ne mjerenje karakteristike svjetla. Animacija baterije prikazuje smjer struje, ne postotak napunjenosti. Za napon i struju možeš dodati zasebne instrumente.
+
+Ako prijam kasni, podatak nedostaje ili je stariji od tri zadana intervala, animacija staje. Bez zadanog intervala nema provjere starosti po kanalu. Tekst stanja ostaje vidljiv i uz smanjeno kretanje u postavkama sustava.
 
 ## Obavijesti i eskalacija alarma · 0.19.0
 

@@ -104,3 +104,26 @@
 @media(prefers-reduced-motion:reduce){.scFlow{animation:none}}
 .scada .scInspector{max-height:78dvh;overflow:auto;position:sticky;top:10px}
 @media(max-width:1050px){.scada .scInspector{position:static;max-height:none}}
+.scMotion{min-width:0;margin:6px 0;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg3);display:grid;gap:9px}
+.scMotion legend{font-weight:700;font-size:13px}
+.scMotion small{color:var(--text2);line-height:1.45}
+.scMotion input[type=checkbox]{width:auto;margin-right:6px}
+.scLive,.scTag .scLive{display:inline-flex;position:relative;align-items:center;gap:5px;flex-shrink:0;overflow:visible}
+.scLive em{font-size:10px;font-weight:700;font-style:normal;color:var(--text)}
+.scTag:has(.scLive){flex-wrap:wrap;row-gap:0}
+.scTag:has(.scLive)>span:last-child{max-width:100%}
+.scLive.moving svg,.scLive.moving .scBeam{animation-duration:inherit;animation-iteration-count:infinite;animation-timing-function:linear}
+.scLive.moving:is(.pump,.generator,.solar) svg{animation-name:scSpin;transform-origin:center}
+.scLive.moving.lamp svg{animation-name:scGlow}
+.scLive.moving.beacon svg{animation-duration:inherit}
+.scLive.moving.beacon .scBeam{animation-name:scFlash}
+.scLive.moving.battery:after{content:'';position:absolute;left:2px;top:calc(50% - 3px);width:15px;height:6px;background:currentColor;transform-origin:left;animation:scCharge linear infinite;animation-duration:inherit}
+.scStatic .scLive.moving.battery:after{width:26px;height:11px;top:calc(50% - 5.5px);left:4px}
+.scLive.moving.battery.discharge:after{animation-direction:reverse}
+@keyframes scSpin{to{transform:rotate(360deg)}}
+@keyframes scGlow{0%,100%{opacity:.55}50%{opacity:1;filter:drop-shadow(0 0 4px currentColor)}}
+@keyframes scFlash{0%,30%{opacity:1}40%,100%{opacity:.08}}
+@keyframes scCharge{from{transform:scaleX(.05)}to{transform:scaleX(1)}}
+@media(prefers-reduced-motion:reduce){
+ .scLive.moving svg,.scLive.moving .scBeam,.scLive.moving.battery:after{animation-name:none!important}
+}
