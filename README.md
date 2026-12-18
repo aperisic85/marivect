@@ -1,6 +1,21 @@
-# Marivect 0.18.1
+# Marivect 0.18.2
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
+
+## Dijagnostika Campbell PULL · 0.18.2
+
+Nadogradnja s 0.18.1 uključuje migraciju 0023. Pokreni `git pull --ff-only origin master` i `sudo docker compose up -d --build`.
+
+U **Uređaji → Komunikacija → Campbell Scientific** odaberi **Dohvati sada**. Administrator tako zakazuje aktivne tablice s povezanim kanalima bez promjene kursora. Prikaz se osvježava svakih 15 sekundi. Za ranije pogreške razlog se vidi tek nakon novog pokušaja. Uspješan HTTP dohvat može vratiti i praznu tablicu. Vrijeme zadnjeg mjerenja provjeri na objektu.
+
+Ako pokušaj kasni dulje od minute ili nema promjene na više objekata, provjeri zajedničke servise.
+
+```bash
+sudo docker compose ps worker campbell-discovery
+sudo docker compose logs --since=15m --tail=60 worker campbell-discovery
+```
+
+Kod nebrojčane vrijednosti ostaju spremljeni izvorni zapis i valjana mjerenja, a kursor napreduje. Ako nijedan povezani podatak u retku nije valjan, događaj dobiva status failed. Neslaganje polja ili jedinice i pogreške baze zaustavljaju obradu bez pomicanja kursora. Nemoj brisati profil radi ponovnog pokušaja.
 
 ## Brisanje mjernog kanala · 0.18.1
 

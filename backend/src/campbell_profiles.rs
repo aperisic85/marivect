@@ -18,7 +18,7 @@ pub fn routes() -> Router<PgPool> {
     Router::new()
         .route(
             "/api/v1/tenants/{tenant}/devices/{device}/campbell",
-            get(read).put(save).delete(remove),
+            get(read).put(save).delete(remove).post(retry_pull),
         )
         .route(
             "/api/v1/tenants/{tenant}/devices/{device}/campbell/discover",
@@ -106,7 +106,7 @@ async fn read(
     .bind(device)
     .fetch_all(&mut *tx)
     .await?;
-    let runs:Vec<serde_json::Value>=sqlx::query_scalar("SELECT jsonb_build_object('name',table_name,'status',pull_status,'time',last_pull) FROM campbell_tables WHERE tenant_id=$1 AND device_id=$2").bind(tenant).bind(device).fetch_all(&mut *tx).await?;
+    let runs:Vec<serde_json::Value>=sqlx::query_scalar("SELECT jsonb_build_object('name',table_name,'status',pull_status,'time',last_pull,'detail',pull_detail,'attempt',attempted_at,'due',due_at,'running',lease IS NOT NULL AND due_at>now()) FROM campbell_tables WHERE tenant_id=$1 AND device_id=$2").bind(tenant).bind(device).fetch_all(&mut *tx).await?;
     tx.commit().await?;
     Ok(Json(
         serde_json::json!({"profile":profile,"tables":tables,"polling_implemented":true,"runs":runs}),
@@ -155,7 +155,7 @@ async fn save(
                 .seal(&req.username, &req.password)?,
         )
     };
-    sqlx::query("UPDATE campbell_tables t SET lease=NULL,due_at=now(),pull_cursor=CASE WHEN p.endpoint=$3 THEN t.pull_cursor END,pull_status=CASE WHEN p.endpoint=$3 THEN t.pull_status END,last_pull=CASE WHEN p.endpoint=$3 THEN t.last_pull END FROM campbell_profiles p WHERE t.tenant_id=$1 AND t.device_id=$2 AND p.tenant_id=$1 AND p.device_id=$2")
+    sqlx::query("UPDATE campbell_tables t SET lease=NULL,due_at=now(),pull_detail=CASE WHEN p.endpoint=$3 THEN t.pull_detail END,attempted_at=CASE WHEN p.endpoint=$3 THEN t.attempted_at END,pull_cursor=CASE WHEN p.endpoint=$3 THEN t.pull_cursor END,pull_status=CASE WHEN p.endpoint=$3 THEN t.pull_status END,last_pull=CASE WHEN p.endpoint=$3 THEN t.last_pull END FROM campbell_profiles p WHERE t.tenant_id=$1 AND t.device_id=$2 AND p.tenant_id=$1 AND p.device_id=$2")
     .bind(tenant).bind(device).bind(&req.endpoint).execute(&mut *tx).await?;
     sqlx::query("INSERT INTO campbell_profiles(tenant_id,device_id,endpoint,clock_offset_minutes,secret,timeout_seconds,pull_enabled) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(tenant_id,device_id) DO UPDATE SET endpoint=excluded.endpoint,clock_offset_minutes=excluded.clock_offset_minutes,secret=excluded.secret,timeout_seconds=excluded.timeout_seconds,pull_enabled=excluded.pull_enabled")
     .bind(tenant).bind(device).bind(req.endpoint).bind(input.clock_offset_minutes).bind(blob).bind(input.timeout_seconds).bind(input.pull_enabled).execute(&mut *tx).await?;
@@ -230,7 +230,7 @@ pub(crate) async fn relay(input: DiscoveryRequest) -> anyhow::Result<serde_json:
             "--noproxy",
             "*",
             "--silent",
-            "--fail",
+            "--fail-with-body",
             "--max-time",
             "35",
             "--connect-timeout",
@@ -257,7 +257,22 @@ pub(crate) async fn relay(input: DiscoveryRequest) -> anyhow::Result<serde_json:
     let mut result = Vec::new();
     stdout.take(2097153).read_to_end(&mut result).await?;
     anyhow::ensure!(result.len() <= 2097152, "response too large");
-    anyhow::ensure!(child.wait().await?.success(), "discovery failed");
+    if !child.wait().await?.success() {
+        let response = serde_json::from_slice::<serde_json::Value>(&result).unwrap_or_default();
+        let reason = match response.pointer("/error/code").and_then(|v| v.as_str()) {
+            Some("dns") => "DNS naziv nije razriješen u IPv4 adresu.",
+            Some("blocked_ip") => "Odredišna IP adresa nije dopuštena.",
+            Some("connect") => "Spajanje nije uspjelo. Provjeri adresu i port.",
+            Some("http_status") => "HTTP greška uređaja. Provjeri prijavu i naziv tablice.",
+            Some("timeout") => "Isteklo je vrijeme čekanja na uređaj.",
+            Some("oversize") => "Odgovor uređaja prelazi 2 MiB.",
+            Some("invalid_data") => "Neispravan Campbell DataQuery odgovor.",
+            Some("discovery_busy") => "Servis je zauzet.",
+            Some("campbell_unreachable") => "Prekinut dohvat s uređaja.",
+            _ => "Provjeri servis campbell-discovery.",
+        };
+        anyhow::bail!(reason);
+    }
     Ok(serde_json::from_slice(&result)?)
 }
 
@@ -385,4 +400,26 @@ mod tests {
         }
         assert!(!input.valid());
     }
+}
+
+async fn retry_pull(
+    State(db): State<PgPool>,
+    headers: HeaderMap,
+    Path((tenant, device)): Path<(Uuid, Uuid)>,
+) -> Result<StatusCode, ApiError> {
+    registry::admin(&db, &headers, tenant).await?;
+    let mut tx = tenant_tx(&db, tenant).await?;
+    let result = sqlx::query(
+        "UPDATE campbell_tables t SET due_at=now()
+         FROM campbell_profiles p WHERE t.tenant_id=$1 AND t.device_id=$2
+         AND (p.tenant_id,p.device_id)=(t.tenant_id,t.device_id)
+         AND p.pull_enabled AND t.selected AND (t.lease IS NULL OR t.due_at<=now())
+         AND EXISTS (SELECT 1 FROM campbell_mappings m WHERE
+         (m.tenant_id,m.device_id,m.table_name)=(t.tenant_id,t.device_id,t.table_name))",
+    ).bind(tenant).bind(device).execute(&mut *tx).await?;
+    if result.rows_affected()==0 {
+        return Err(ApiError(StatusCode::CONFLICT, "pull_unavailable"));
+    }
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
 }

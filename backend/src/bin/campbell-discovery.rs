@@ -29,7 +29,16 @@ async fn discover(
     )
     .await
     .map_err(|_| ApiError(StatusCode::GATEWAY_TIMEOUT, "timeout"))?
-    .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, "campbell_unreachable"))?;
+    .map_err(|e| ApiError(StatusCode::BAD_GATEWAY, match e.to_string().as_str() {
+        "dns" => "dns",
+        "blocked destination address" => "blocked_ip",
+        "connect" => "connect",
+        "http_status" => "http_status",
+        "timeout" => "timeout",
+        "response too large" => "oversize",
+        "invalid_data" => "invalid_data",
+        _ => "campbell_unreachable",
+    }))?;
     Ok(Json(result))
 }
 

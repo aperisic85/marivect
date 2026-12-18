@@ -23,6 +23,7 @@ async function api<T>(url:string,options:RequestInit={},signal?:AbortSignal):Pro
  if(r.status===401&&!url.endsWith('/login')){client.removeQueries({queryKey:['tenant']});void client.invalidateQueries({queryKey:['me']});}
  if(url.endsWith('/display')&&(r.status===405||(r.status===422&&!code)))throw new Error('API ne prihvaća ovaj format postavki. Ažuriraj API i frontend zajedno pa osvježi stranicu.')
  const messages:Record<string,string>={
+ pull_unavailable:'Dohvat je već u tijeku ili nema aktivnih tablica s povezanim kanalima.',
  sensor_not_found:'Kanal više ne postoji. Osvježi prikaz.',
  sensor_history:'Kanal ima mjerenja ili povijest alarma. Brisanje je blokirano radi očuvanja podataka.',
  sensor_rules:'Prvo ukloni alarmna pravila za ovaj kanal.',
@@ -197,7 +198,7 @@ function CampbellPanel({
   const q = useQuery<{
     profile: CampbellProfile | null;
     tables: CampbellTable[];
-    runs: { name: string; status: string | null; time: string | null }[];
+    runs: { detail:string|null; attempt:string|null; due:string; running:boolean; name: string; status: string | null; time: string | null }[];
   }>({ refetchInterval: 15000, queryKey: key, queryFn: ({ signal }) => api(path, {}, signal) });
   const [draft, setDraft] = useState<CampbellProfile | null>(null),
     [tables, setTables] = useState<CampbellTable[]>([]),
@@ -339,6 +340,14 @@ function CampbellPanel({
     <section className="cb">
       <div className="section-title">
         <h2>Campbell Scientific</h2>
+        {admin && profile?.pull_enabled && !draft && <button disabled={locked} onClick={async()=>{
+          setBusy(true);setMessage('')
+          try{
+            await api(path,post({},csrf))
+            setMessage('Dohvat je zakazan. Status se osvježava svakih 15 sekundi.')
+            await q.refetch()
+          }catch(e){setMessage((e as Error).message)}finally{setBusy(false)}
+        }}>Dohvati sada</button>}
         {admin && q.data && !draft && (
           <button
             onClick={() => {
@@ -381,7 +390,7 @@ function CampbellPanel({
                     <th>Interval</th>
                     <th>Kanali</th>
                     <th>Stanje</th>
-                    <th>Zadnji uspješan dohvat</th>
+                    <th>Zadnji pokušaj</th><th>Zadnji uspješan dohvat</th><th>Sljedeći pokušaj</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -400,6 +409,10 @@ function CampbellPanel({
                             'Poveži kanale'
                           ) : !profile.pull_enabled ? (
                             'Isključeno'
+                          ) : run?.running ? (
+                            'Dohvat u tijeku'
+                          ) : run?.status === 'partial' ? (
+                            <b>Neispravne vrijednosti</b>
                           ) : run?.status === 'error' ? (
                             <b>Dohvat nije uspio</b>
                           ) : run?.status === 'empty' ? (
@@ -409,8 +422,12 @@ function CampbellPanel({
                           ) : (
                             'Čeka dohvat'
                           )}
+                          {profile.pull_enabled && t.selected && !!count && run?.detail && <div style={{maxWidth:320,whiteSpace:'normal'}}>{run.detail}</div>}
                         </td>
+                        <td>{run?.attempt ? new Date(run.attempt).toLocaleString('hr-HR') : '—'}</td>
                         <td>{run?.time ? new Date(run.time).toLocaleString('hr-HR') : '—'}</td>
+                        <td>{!profile.pull_enabled||!t.selected||!count||!run?.due||run.running?'—':
+                          Date.parse(run.due)<Date.now()-60000?<b>Kasni · provjeri worker</b>:new Date(run.due).toLocaleString('hr-HR')}</td>
                       </tr>
                     );
                   })}
@@ -882,11 +899,11 @@ function App(){
  function refresh(){client.removeQueries({queryKey:['tenant']});client.setQueryData(['me'],null);setTenant('');void client.invalidateQueries({queryKey:['me']});}
  const account=(settings?:React.ReactNode)=>me.data?(<section className="toolbar"><div><strong>{me.data.user.email}</strong><p className="hint">{active?roles[active.role]:'Nema članstva'}</p></div><div><label htmlFor="tenant">Organizacija</label><select id="tenant" value={active?.tenant_id??''} onChange={e=>{void client.cancelQueries({queryKey:['tenant']});client.removeQueries({queryKey:['tenant']});setTenant(e.target.value);}}>{me.data.memberships.map(m=><option key={m.tenant_id} value={m.tenant_id}>{m.name}</option>)}</select></div>{me.data.superadmin&&<button onClick={()=>setPlatform(true)}>Organizacije</button>}{settings}<button className="secondary" onClick={async()=>{setError('');try{await api('/api/v1/auth/logout',post({},me.data!.user.csrf_token));refresh();}catch(e){setError((e as Error).message);}}}>Odjava</button>{error&&<p role="alert">{error}</p>}</section>):null;
  const management=me.data?.superadmin&&(platform||!active)
- return <main className={active||management?"signed":""}><header><div className="mark">M</div><div><h1>Marivect</h1><p>Nadzor udaljene opreme</p></div><span className="badge">0.18.1</span></header>
+ return <main className={active||management?"signed":""}><header><div className="mark">M</div><div><h1>Marivect</h1><p>Nadzor udaljene opreme</p></div><span className="badge">0.18.2</span></header>
  {me.isPending?<section role="status">Provjeravam sesiju…</section>:me.isError?<section role="alert">{me.error.message}<button onClick={()=>void me.refetch()}>Pokušaj ponovno</button></section>:!me.data?<Login done={completeLogin}/>:
  <>{management?<><div className="platformBar"><strong>Marivect · {me.data.user.email}</strong>
  <button className="secondary" onClick={async()=>{try{await api('/api/v1/auth/logout',post({},me.data!.user.csrf_token));refresh()}catch(e){setError((e as Error).message)}}}>Odjava</button>{error&&<p role="alert">{error}</p>}</div>
  <Administration name="Marivect" request={api} back={active?()=>setPlatform(false):undefined} send={async(path,data)=>{await api(path,post(data,me.data!.user.csrf_token));setPlatform(true);await me.refetch()}}/></>:active?<Board key={active.tenant_id} member={active} csrf={me.data.user.csrf_token} account={account}/>:account()}</>}
- <footer>Marivect 0.18.1 · Nadzor udaljene opreme</footer></main>;
+ <footer>Marivect 0.18.2 · Nadzor udaljene opreme</footer></main>;
 }
 createRoot(document.getElementById('root')!).render(<React.StrictMode><QueryClientProvider client={client}><App/></QueryClientProvider></React.StrictMode>);

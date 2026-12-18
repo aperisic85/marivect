@@ -87,7 +87,9 @@ async fn request(
 ) -> anyhow::Result<Vec<u8>> {
     let (host, port) =
         parse_endpoint(endpoint).ok_or_else(|| anyhow::anyhow!("invalid endpoint"))?;
-    let ip = resolve(host, port, public_only).await?;
+    let ip = resolve(host, port, public_only).await.map_err(|e| {
+        if e.to_string()=="blocked destination address" { e } else { anyhow::anyhow!("dns") }
+    })?;
     let pinned = format!("{host}:{port}:{ip}");
     anyhow::ensure!(
         path.starts_with("/?command=DataQuery&")
@@ -148,7 +150,16 @@ async fn request(
         .read_to_end(&mut body)
         .await?;
     anyhow::ensure!(body.len() <= MAX_BODY, "response too large");
-    anyhow::ensure!(child.wait().await?.success(), "HTTP request failed");
+    let status = child.wait().await?;
+    if !status.success() {
+        anyhow::bail!(match status.code() {
+            Some(7) => "connect",
+            Some(22) => "http_status",
+            Some(28) => "timeout",
+            Some(63) => "response too large",
+            _ => "HTTP request failed",
+        });
+    }
     Ok(body)
 }
 
@@ -237,7 +248,7 @@ pub async fn discover(
             campbell::query(table, None)?
         };
         let body = request(endpoint, &path, credentials, true).await?;
-        let data = DataQuery::parse(&body)?;
+        let data = DataQuery::parse(&body).map_err(|_| anyhow::anyhow!("invalid_data"))?;
         anyhow::ensure!(data.head.fields.len() <= 512, "too many fields");
         if pull.is_some() {
             return Ok(serde_json::from_slice(&body)?);
