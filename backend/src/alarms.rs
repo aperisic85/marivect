@@ -12,8 +12,26 @@ use uuid::Uuid;
 pub fn routes() -> Router<PgPool> {
     Router::new()
         .route("/api/v1/tenants/{tenant}/devices/{device}/alarm-rules", get(rules).put(configure))
-        .route("/api/v1/tenants/{tenant}/alarms", get(list))
+        .route("/api/v1/tenants/{tenant}/alarms", get(list).put(save_escalation))
         .route("/api/v1/tenants/{tenant}/alarms/{id}/ack", post(ack))
+}
+
+async fn save_escalation(
+    State(db): State<PgPool>,
+    headers: HeaderMap,
+    Path(tenant): Path<Uuid>,
+    Json(minutes): Json<Vec<i32>>,
+) -> Result<StatusCode, ApiError> {
+    crate::registry::admin(&db, &headers, tenant).await?;
+    if minutes.len()!=3 || minutes.iter().any(|m| !(0..=1440).contains(m)) {
+        return Err(ApiError(StatusCode::UNPROCESSABLE_ENTITY, "invalid_escalation"));
+    }
+    let mut tx = tenant_tx(&db, tenant).await?;
+    sqlx::query("INSERT INTO alarm_escalation(tenant_id,minutes) VALUES($1,$2)
+                 ON CONFLICT(tenant_id) DO UPDATE SET minutes=excluded.minutes")
+        .bind(tenant).bind(minutes).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn list(
@@ -23,6 +41,9 @@ async fn list(
 ) -> Result<Json<Value>, ApiError> {
     auth::access(&db, &headers, tenant).await?;
     let mut tx = tenant_tx(&db, tenant).await?;
+    let minutes: Vec<i32> = sqlx::query_scalar(
+        "SELECT minutes FROM alarm_escalation WHERE tenant_id=$1",
+    ).bind(tenant).fetch_optional(&mut *tx).await?.unwrap_or_else(|| vec![30,10,5]);
     let rows: Vec<Value> = sqlx::query_scalar(
         "WITH events AS (
            SELECT * FROM alarm_events WHERE tenant_id=$1 AND (cleared_at IS NULL OR acknowledged_at IS NULL)
@@ -32,6 +53,9 @@ async fn list(
          )
          SELECT jsonb_build_object('id',a.id,'device',a.device_id,'name',d.name,'site',l.name,
            'label',CASE WHEN a.condition='offline' THEN 'Prekid komunikacije' ELSE coalesce(s.label,s.key) END,
+           'escalated',a.cleared_at IS NULL AND a.acknowledged_at IS NULL
+              AND ($2::integer[])[a.priority]>0
+              AND now()>=a.detected_at+make_interval(mins=>($2::integer[])[a.priority]),
            'kind',a.condition,'trip',a.trip_value,'unit',s.unit,'note',a.ack_note,'muted',o.muted_until,'priority',a.priority,'start',a.started_at,
            'end',a.cleared_at,'reason',a.end_reason,'ack',a.acknowledged_at,'by',a.acknowledged_by,
            'last',CASE WHEN a.condition='offline' THEN o.last_seen ELSE v.observed_at END,'stale',d.expected_interval_seconds IS NOT NULL AND
@@ -44,10 +68,11 @@ async fn list(
          ORDER BY (a.cleared_at IS NULL) DESC,(a.acknowledged_at IS NULL) DESC,a.priority DESC,a.started_at DESC",
     )
     .bind(tenant)
+    .bind(&minutes)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(json!({"events":rows})))
+    Ok(Json(json!({"events":rows,"minutes":minutes})))
 }
 
 #[derive(serde::Deserialize)]

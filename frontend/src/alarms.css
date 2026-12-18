@@ -80,3 +80,15 @@ main:not(.signed):has(.login) footer{text-align:center;padding:26px}
 .alarmPanel .aNote{display:block;overflow-wrap:anywhere;white-space:normal;color:var(--text);font-size:13px}
 .alarmPanel .aHead{flex-wrap:wrap;gap:6px}
 .alarmPanel .aHead .soundOn{color:var(--accent);border:1px solid currentColor}
+.aPolicy{padding:12px 18px;border-bottom:1px solid var(--edge)}
+.aPolicy summary{cursor:pointer;font-weight:650}
+.aPolicy form{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.aPolicy label{flex:1 1 145px}
+.aPolicy input{width:100%;display:block;margin-top:4px}
+.aPolicy p{font-size:14px;color:var(--text2)}
+.alarmStrip .aEsc,.aRow .aEsc{display:inline-block;background:#ad1f34;color:white;padding:4px 8px;border-radius:6px;font-size:12px}
+.aRow .aEsc{display:block;width:fit-content;margin-top:4px}
+.alarmStrip,.alarmPanel .aHead{flex-wrap:wrap}
+.aNotice{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--bg2);border-inline-start:4px solid var(--alert);margin:0 0 6px;padding:4px 8px}
+.aNotice button{display:flex;align-items:center;gap:8px;background:transparent;color:var(--text);text-align:left;white-space:normal;overflow-wrap:anywhere;min-width:0}
+.aNotice button:last-child{flex:none;color:var(--text2);font-size:13px}

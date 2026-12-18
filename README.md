@@ -1,6 +1,22 @@
-# Marivect 0.18.3
+# Marivect 0.19.0
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
+
+## Obavijesti i eskalacija alarma · 0.19.0
+
+Za nadogradnju s 0.18.3 napravi sigurnosnu kopiju baze i pokreni
+
+```bash
+git pull --ff-only origin master
+sudo docker compose up -d --build
+```
+
+Migracija 0024 uvodi rokove po organizaciji. U **Alarmi → Obavijesti i eskalacija** administrator zadaje minute do eskalacije za upozorenje (30), alarm (10) i kritični alarm (5). Vrijednost 0 isključuje eskalaciju tog prioriteta. Novi rokovi primjenjuju se i na postojeće događaje.
+
+- Vrijeme se računa na poslužitelju od upisa alarma, a za stare alarme od migracije. Naknadni PULL povijesnog uzorka tako ne pokreće trenutačnu eskalaciju.
+- Aktivni nepotvrđeni alarm nakon isteka roka dobiva oznaku **Eskalirano** i prikazuje se na vrhu popisa te u filtru **Eskalirani**. Izvorni prioritet ostaje isti. Potvrda prekida eskalaciju, a stanje alarma i dalje ovisi o mjerenju.
+- Obavijest u aplikaciji radi i preko HTTP-a. **Sakrij** ne potvrđuje alarm. Uključen zvuk ponavlja se svakih 15 sekundi, a kod eskalacije svakih 5 sekundi. Utišavanje objekta zaustavlja zvuk i skočne obavijesti, ali rok i dalje teče.
+- Obavijesti preglednika uključi zasebno za sesiju na HTTPS-u ili localhostu. Prikazuju se i već aktivni nepotvrđeni alarmi pri uključivanju. Za nove obavijesti aplikacija mora biti otvorena i spojena. Preglednik može usporiti osvježavanje u pozadini. Nema slanja e-pošte ni SMS-a.
 
 ## Usklađivanje Campbell tablice · 0.18.3
 
