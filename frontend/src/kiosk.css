@@ -1,0 +1,32 @@
+dialog.tvPanel{padding:0;width:min(600px,95vw);max-width:100vw;max-height:95dvh;color:var(--text);background:var(--bg2);border:1px solid var(--border);border-radius:16px;margin:auto;box-sizing:border-box}
+.tvPanel::backdrop{background:#061923ba}
+body:has(.tvPanel[open]){overflow:hidden}
+.tvSetup{padding:22px;display:grid;gap:14px}
+.tvSetup p{margin:0;color:var(--text2)}
+.tvBar,.tvControls,.tvList label,.tvAlarms,.tvPanel button{display:flex;align-items:center;gap:10px}
+.tvBar,.tvAlarms{justify-content:space-between;flex-wrap:wrap}
+.tvPanel .tvList{overflow:auto;max-height:45dvh;border:1px solid var(--border);border-radius:10px}
+.tvPanel .tvList label{padding:12px;cursor:pointer;margin:0;border-bottom:1px solid var(--border);color:var(--text)}
+.tvList label:has(:checked){background:var(--bg3)}
+.tvList label>small{margin-left:auto}
+.tvPanel .tvList input{width:20px;height:20px;accent-color:var(--accent)}
+dialog.tvPanel.live[open]{position:fixed;inset:0;width:100vw;height:100dvh;max-height:100dvh;border:0;border-radius:0;display:flex;flex-direction:column;background:var(--bg);overflow:auto}
+.tvPanel.live>.tvBar{padding:12px 20px;background:#102839;color:white}
+.tvPanel.live .tvBar small{color:#c3d6e0;font-size:clamp(12px,1vw,18px)}
+.tvPanel.live .tvBar button{background:#25475b;color:white;padding:8px 12px;border:0;min-height:42px}
+.tvPanel.live .tvBar button:hover{background:#37627b}
+.tvName{flex:1;min-width:120px;font-size:clamp(18px,1.8vw,40px)}
+.tvAlarms{padding:9px 20px;background:#085a49;color:white;font-size:clamp(14px,1.1vw,24px)}
+.tvAlarms.danger{background:#a41b33}
+.tvScreen{flex:1;min-height:160px;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);align-items:center;overflow:hidden}
+.tvScreen .scTop,.tvScreen .scada>p[role=alert]{display:none}
+.tvScreen .scada{padding:0}
+.tvScreen .scScroll{overflow:hidden}
+.tvScreen .scBoard{transform-origin:top left}
+.tvScreen p{text-align:center;font-size:1.2rem}
+.tvTime{text-align:center;font-size:13px;font-weight:600;background:var(--bg3)}
+.tvTime i{display:block;height:4px;background:var(--accent);transform-origin:left;animation:tvProgress linear forwards}
+@keyframes tvProgress{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+:fullscreen .tvPanel .tvExpand{display:none}
+@media(prefers-reduced-motion:reduce){.tvTime i{animation:none}}
+@media(max-width:700px){.tvPanel.live>.tvBar,.tvAlarms{padding:6px 10px;gap:5px}.tvPanel.live .tvBar button{padding:6px}.tvControls{gap:4px}.tvSetup{padding:12px}}

@@ -14,7 +14,7 @@ import {AlarmPanel,type Feed} from './Alarms'
 import {BellRing,Menu as MenuIcon,X,ChevronDown,UserRound,ArrowUpRight,Building2} from 'lucide-react'
 
 export type Device={id:string;name:string;site:string|null;model:string|null;last:string|null;period:number|null;state:keyof typeof states;lat:number|null;lon:number|null}
-type Channel={alarm_priority:number;digital:boolean;key:string;label:string|null;unit:string;value:number|null;observed_at:string|null;received_at:string|null}
+export type Channel={alarm_priority:number;digital:boolean;key:string;label:string|null;unit:string;value:number|null;observed_at:string|null;received_at:string|null}
 type Series={rows:[string,Record<string,number>][];limited:boolean}
 type RequestFn=<T>(path:string,options?:RequestInit,signal?:AbortSignal)=>Promise<T>
 export type Props={tenant:string;csrf?:string;request:RequestFn;manage?:(id:string)=>void}
@@ -146,8 +146,8 @@ export function Monitor(p:Props&{feed:Feed;page:Page;go:(page:Page)=>void;select
  const cfg=React.useContext(Display)
  if(page==='alarms'&&!selected)return <div className="dl">{panel(true)}</div>
  if(q.isPending)return <p>Učitavam objekte…</p>
- if(q.isError)return <p role="alert">{q.error.message} <button onClick={()=>q.refetch()}>Pokušaj ponovno</button></p>
- return <div className="dl">{page==='fleet'&&<div hidden={!!active}><Fleet key={tenant} {...p} devices={devices} states={states} counts={alarmCount} open={open} suspended={!!active}/></div>}{active?<Detail alarms={panel(false,active.id)} key={active.id} {...p} d={active} back={()=>select('')}/>:page==='fleet'?null:page==='overview'?
+ if(q.isError&&(!q.data||page!=="fleet"||active))return <p role="alert">{q.error.message} <button onClick={()=>q.refetch()}>Pokušaj ponovno</button></p>
+ return <div className="dl">{page==='fleet'&&<div hidden={!!active}><Fleet monitorFailed={q.isError} key={tenant} {...p} devices={devices} states={states} counts={alarmCount} open={open} suspended={!!active}/></div>}{active?<Detail alarms={panel(false,active.id)} key={active.id} {...p} d={active} back={()=>select('')}/>:page==='fleet'?null:page==='overview'?
  <div className="dashboard"><div className="dashboard-header"><div><h1>Operativni pregled</h1><p>Lokacije · {sites.length}　 Bez zadanog intervala · {devices.filter(d=>d.state==='unconfigured').length}</p></div>{p.manage&&<button className="btn" onClick={()=>go('display')}><Settings size={15}/> Uredi prikaz</button>}<button className="live-status" onClick={()=>q.refetch()}><span className="live-dot"/>Osvježi <span className="live-age">{new Date(q.dataUpdatedAt).toLocaleTimeString('hr-HR')}</span><RefreshCw size={13}/></button></div>
  <WidgetGrid config={cfg}>{{
  stats:<div className="stat-cards">{stats.map(([f,title,Icon,c])=><button key={f} className={"stat-card card kpi-"+(f||"all")} onClick={()=>list(f)}><div className={'stat-icon stat-icon-'+c}><Icon size={21}/></div><div className="stat-copy"><div className="stat-value">{devices.filter(d=>matches(d,f)).length}</div><div className="stat-label">{title}</div></div><ArrowUpRight className="drill" size={16}/><div className="ratio"><i style={{width:(100*devices.filter(d=>matches(d,f)).length/Math.max(1,devices.length))+'%'}}/></div></button>)}</div>,

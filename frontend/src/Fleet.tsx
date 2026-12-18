@@ -1,3 +1,4 @@
+import Kiosk from './Kiosk'
 import React,{useContext,useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
 import type {Device,Props} from './Monitor'
@@ -9,7 +10,7 @@ import './fleet.css'
 type Reading=ChannelInfo & {device:string;priority:number;value:number|null;time:string|null}
 type Column={name:string;key:string;overrides:Record<string,string>}
 type Snapshot={columns:Column[]|null;readings:Reading[]}
-type Inputs=Props & {devices:Device[];states:Record<Device['state'],string>;counts:Map<string,number>;feed:Feed;open:(d:Device)=>void;suspended:boolean}
+type Inputs=Props & {monitorFailed:boolean;devices:Device[];states:Record<Device['state'],string>;counts:Map<string,number>;feed:Feed;open:(d:Device)=>void;suspended:boolean}
 
 function cell(r:Reading|undefined,d:Device,precision?:number|null){
  if(!r)return <td title="Kanal nije povezan">—</td>
@@ -24,10 +25,11 @@ function cell(r:Reading|undefined,d:Device,precision?:number|null){
  </td>
 }
 
-export default function Fleet({tenant,request,devices,states,counts,csrf,feed,open,suspended}:Inputs){
+export default function Fleet({monitorFailed,tenant,request,devices,states,counts,csrf,feed,open,suspended}:Inputs){
+ const [tv,setTv]=useState(false)
  const cfg=useContext(Display)
  const path='/api/v1/tenants/'+tenant+'/fleet'
- const q=useQuery({queryKey:['tenant',tenant,'fleet'],queryFn:({signal})=>request<Snapshot>(path,{},signal),enabled:!suspended,refetchInterval:15000})
+ const q=useQuery({queryKey:['tenant',tenant,'fleet'],queryFn:({signal})=>request<Snapshot>(path,{},signal),enabled:!suspended&&!tv,refetchInterval:15000})
  const [search,find]=useState(''),[mode,filter]=useState('all')
  const [draft,edit]=useState<Column[]|null>(null),[device,choose]=useState('')
  const [saving,busy]=useState(false),[error,fail]=useState('')
@@ -68,9 +70,10 @@ export default function Fleet({tenant,request,devices,states,counts,csrf,feed,op
  return <section className="fleet">
   <div className="flBar"><div><h2>SCADA · Svi objekti</h2>
    <small>{visible.length} od {devices.length} objekata · Mjerenja osvježena u {new Date(q.dataUpdatedAt).toLocaleTimeString('hr-HR')}</small></div>
+   {!draft&&<Kiosk monitorFailed={monitorFailed} tenant={tenant} request={request} devices={devices} states={states} feed={feed} onRun={setTv}/>}
    {csrf&&!draft&&<button onClick={()=>{edit(columns);choose(devices[0]?.id??'');fail('')}}>Uredi stupce</button>}
   </div>
-  {q.isError&&<p className="flBad" role="alert">Prekinuto osvježavanje. Prikazane su zadnje poznate vrijednosti.</p>}
+  {(monitorFailed||q.isError)&&<p className="flBad" role="alert">Prekinuto osvježavanje. Prikazane su zadnje poznate vrijednosti.</p>}
   {unknown&&<p role="status">{feed.failed?'Alarmi se ne osvježavaju.':'Učitavam alarme…'}</p>}
   {draft&&csrf&&<fieldset disabled={saving} className="flEdit">
    <div className="flBar"><b>Stupci organizacije · {draft.length}/12</b>

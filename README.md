@@ -1,6 +1,17 @@
-# Marivect 0.20.0
+# Marivect 0.21.0
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
+
+## TV prikaz i rotacija shema · 0.21.0
+
+Za nadogradnju s 0.20.0 pokreni `git pull --ff-only origin master` i `sudo docker compose up -d --build frontend`. Promjena je samo u frontendu.
+
+1. Otvori **SCADA → TV prikaz**. Odaberi objekte koji imaju spremljene sheme. Jedan objekt ostaje stalno prikazan.
+2. Za više objekata odaberi interval od 5 sekundi do 5 minuta i klikni **Pokreni**. Preglednik pamti odabir i interval zasebno za organizaciju.
+3. Koristi strelice za promjenu objekta i razmaknicu za pauzu ili nastavak. **Izlaz** zatvara prikaz. Esc može prvo izaći iz punog zaslona.
+4. Traka alarma prikazuje broj aktivnih i eskaliranih alarma cijele organizacije i broj aktivnih alarma prikazanog objekta. Za potvrdu izađi iz TV prikaza i otvori **Alarmi**.
+
+Ako preglednik ne dopusti puni zaslon, prikaz zauzima prozor. Za nadzorni ekran koristi račun s ulogom pregledavatelja. TV prikaz skriva navigaciju, ali ne zaključava korisničku sesiju i ne produljuje njezino trajanje.
 
 ## Dinamička SCADA oprema · 0.20.0
 
