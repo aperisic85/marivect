@@ -86,10 +86,26 @@ async fn run(db: &PgPool, job: &Job) -> anyhow::Result<()> {
     let mut first_bad = None;
     data.data.sort_by_key(|r| r.no);
     let mut next = cfg.pull_cursor;
+    let mut previous = None;
+    let mut inserted_any = false;
     for row in &data.data {
         let no = i64::try_from(row.no.context("missing record number")?)?;
-        ensure!(next.is_none_or(|n| no >= n), "Broj zapisa je manji od očekivanog. Provjeri je li uređaj resetiran.");
         let time = DataQuery::timestamp(row, offset)?;
+        if let Some(expected) = next {
+            if no < expected {
+                // A repeated boundary record is common. Only ignore an exact
+                // persisted identity, never an unseen sample after a counter reset.
+                let id = format!("cb:{name}:{no}:{}",time.timestamp_micros());
+                let known: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(SELECT 1 FROM ingestion_events
+                     WHERE tenant_id=$1 AND device_id=$2 AND message_id=$3)",
+                ).bind(t).bind(d).bind(id).fetch_one(&mut *tx).await?;
+                ensure!(known,
+                    "Očekivan zapis {expected}, primljen nepoznat zapis {no} ({time}). Provjeri sat i brojilo pa uskladi tablicu.");
+                previous = Some(no);
+                continue;
+            }
+        }
         next = no.checked_add(1);
         ensure!(next.is_some(), "cursor overflow");
         let event = Uuid::new_v4();
@@ -113,6 +129,7 @@ async fn run(db: &PgPool, job: &Job) -> anyhow::Result<()> {
         if inserted.rows_affected() == 0 {
             continue;
         }
+        inserted_any = true;
         if valid.is_empty() { continue; }
         for (sensor,value) in valid {
             sqlx::query("INSERT INTO measurements(tenant_id,device_id,sensor_id,event_id,observed_at,value_number) VALUES($1,$2,$3,$4,$5,$6)")
@@ -123,12 +140,19 @@ async fn run(db: &PgPool, job: &Job) -> anyhow::Result<()> {
         sqlx::query("SELECT calculate_channels($1,$2,$3)")
             .bind(t).bind(d).bind(event).execute(&mut *tx).await?;
     }
+    let advanced = next != cfg.pull_cursor;
+    if !advanced {
+        if let (Some(no), Some(expected)) = (previous, next) {
+            ensure!(!data.more && no.checked_add(1)==Some(expected),
+                "Očekivan zapis {expected}, zadnji vraćeni zapis {no}. Provjeri sat i brojilo pa uskladi tablicu.");
+        }
+    }
     let warning = first_bad.map(|field| format!("Preskočeno nebrojčanih vrijednosti: {skipped}. Prva: {field}"));
     if let Some(reason) = &warning {
         tracing::warn!(device=%d,table=%name,%reason,"Campbell invalid samples");
     }
     sqlx::query("UPDATE campbell_tables SET attempted_at=now(),pull_detail=$8,pull_cursor=$5,lease=NULL,pull_status=$6,last_pull=now(),due_at=now()+make_interval(secs=>CASE WHEN $7 THEN 1 ELSE interval_seconds END) WHERE tenant_id=$1 AND device_id=$2 AND table_name=$3 AND lease=$4")
- .bind(t).bind(d).bind(name).bind(lease).bind(next).bind(if warning.is_some(){"partial"}else if data.data.is_empty(){"empty"}else{"ok"}).bind(data.more&&!data.data.is_empty()).bind(warning).execute(&mut *tx).await?;
+ .bind(t).bind(d).bind(name).bind(lease).bind(next).bind(if warning.is_some(){"partial"}else if !inserted_any{"empty"}else{"ok"}).bind(data.more&&advanced).bind(warning).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(())
 }

@@ -402,21 +402,31 @@ mod tests {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RetryInput {
+    resync_table: Option<String>,
+}
+
 async fn retry_pull(
     State(db): State<PgPool>,
     headers: HeaderMap,
     Path((tenant, device)): Path<(Uuid, Uuid)>,
+    Json(input): Json<RetryInput>,
 ) -> Result<StatusCode, ApiError> {
     registry::admin(&db, &headers, tenant).await?;
     let mut tx = tenant_tx(&db, tenant).await?;
     let result = sqlx::query(
-        "UPDATE campbell_tables t SET due_at=now()
+        "UPDATE campbell_tables t SET due_at=now(), lease=NULL,
+         pull_cursor=CASE WHEN $3::text IS NULL THEN t.pull_cursor END,
+         pull_detail=CASE WHEN $3 IS NULL THEN t.pull_detail END,
+         pull_status=CASE WHEN $3 IS NULL THEN t.pull_status END
          FROM campbell_profiles p WHERE t.tenant_id=$1 AND t.device_id=$2
          AND (p.tenant_id,p.device_id)=(t.tenant_id,t.device_id)
-         AND p.pull_enabled AND t.selected AND (t.lease IS NULL OR t.due_at<=now())
+         AND ($3 IS NULL OR t.table_name=$3) AND p.pull_enabled AND t.selected AND (t.lease IS NULL OR t.due_at<=now())
          AND EXISTS (SELECT 1 FROM campbell_mappings m WHERE
          (m.tenant_id,m.device_id,m.table_name)=(t.tenant_id,t.device_id,t.table_name))",
-    ).bind(tenant).bind(device).execute(&mut *tx).await?;
+    ).bind(tenant).bind(device).bind(input.resync_table).execute(&mut *tx).await?;
     if result.rows_affected()==0 {
         return Err(ApiError(StatusCode::CONFLICT, "pull_unavailable"));
     }

@@ -1,6 +1,12 @@
-# Marivect 0.18.2
+# Marivect 0.18.3
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
+
+## Usklađivanje Campbell tablice · 0.18.3
+
+Nadogradnja s 0.18.2 ide preko `git pull --ff-only origin master` i `sudo docker compose up -d --build`. Nema nove migracije.
+
+Prvo odaberi **Dohvati sada**. PULL prepoznaje već spremljeni zapis istog uređaja, tablice, broja i vremena te nastavlja s novim zapisima. Kod nepoznatog nižeg broja provjeri sat i brojilo dataloggera. Ako je brojilo krenulo ispočetka, u komunikacijskom profilu najprije prilagodi broj početnih zapisa tako da obuhvati prekid (najviše 1000). Nakon toga administrator može odabrati **Uskladi tablicu** uz neuspjelu ili praznu tablicu. Time se poništava samo pozicija čitanja te tablice i zakazuje dohvat najnovijih zapisa. Stariji nepreuzeti podaci izvan tog raspona neće biti dohvaćeni tim postupkom. Postojeća povijest i mapiranja ostaju sačuvani.
 
 ## Dijagnostika Campbell PULL · 0.18.2
 
