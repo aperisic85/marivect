@@ -26,7 +26,7 @@ pub fn routes() -> Router<PgPool> {
         )
         .route(
             "/api/v1/tenants/{tenant}/devices/{device}/sensors/{sensor}",
-            put(rename_sensor),
+            put(rename_sensor).delete(delete_sensor),
         )
 }
 
@@ -512,6 +512,46 @@ async fn save_display(
         .bind(sqlx::types::Json(&input))
         .execute(&mut *tx)
         .await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn delete_sensor(
+    State(db): State<PgPool>,
+    headers: HeaderMap,
+    Path((tenant, device, sensor)): Path<(Uuid, Uuid, Uuid)>,
+) -> Result<StatusCode, ApiError> {
+    registry::admin(&db, &headers, tenant).await?;
+    let mut tx = tenant_tx(&db, tenant).await?;
+    // Serialize with formula creation, which references inputs by key.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text || ':' || $2::uuid::text, 0))")
+        .bind(tenant).bind(device).execute(&mut *tx).await?;
+    let key: String = sqlx::query_scalar(
+        "SELECT key FROM sensors WHERE tenant_id=$1 AND device_id=$2 AND id=$3 FOR UPDATE",
+    ).bind(tenant).bind(device).bind(sensor).fetch_optional(&mut *tx).await?
+        .ok_or(ApiError(StatusCode::NOT_FOUND, "sensor_not_found"))?;
+    let used: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM sensors WHERE tenant_id=$1 AND device_id=$2
+         AND (formula->>'left'=$3 OR formula->>'right'=$3))",
+    ).bind(tenant).bind(device).bind(key).fetch_one(&mut *tx).await?;
+    if used {
+        return Err(ApiError(StatusCode::CONFLICT, "sensor_formula_dependency"));
+    }
+    sqlx::query("DELETE FROM sensors WHERE tenant_id=$1 AND device_id=$2 AND id=$3")
+        .bind(tenant).bind(device).bind(sensor).execute(&mut *tx).await
+        .map_err(|e| {
+            if let Some(db) = e.as_database_error() {
+                if db.is_foreign_key_violation() {
+                    let code = match db.table() {
+                        Some("measurements" | "device_latest_values" | "alarm_events") => "sensor_history",
+                        Some("analog_rules") => "sensor_rules",
+                        _ => "sensor_connected",
+                    };
+                    return ApiError(StatusCode::CONFLICT, code);
+                }
+            }
+            ApiError::from(e)
+        })?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

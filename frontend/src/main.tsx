@@ -23,6 +23,11 @@ async function api<T>(url:string,options:RequestInit={},signal?:AbortSignal):Pro
  if(r.status===401&&!url.endsWith('/login')){client.removeQueries({queryKey:['tenant']});void client.invalidateQueries({queryKey:['me']});}
  if(url.endsWith('/display')&&(r.status===405||(r.status===422&&!code)))throw new Error('API ne prihvaća ovaj format postavki. Ažuriraj API i frontend zajedno pa osvježi stranicu.')
  const messages:Record<string,string>={
+ sensor_not_found:'Kanal više ne postoji. Osvježi prikaz.',
+ sensor_history:'Kanal ima mjerenja ili povijest alarma. Brisanje je blokirano radi očuvanja podataka.',
+ sensor_rules:'Prvo ukloni alarmna pravila za ovaj kanal.',
+ sensor_connected:'Kanal je povezan s izvorom podataka. Prvo ukloni mapiranje ili raspored očitanja.',
+ sensor_formula_dependency:'Kanal se koristi u formuli virtualnog kanala. Prvo ukloni ovisni kanal.',
  diagram_name:'Naziv je zauzet ili shema nije spremljena.',invalid_diagram:'Provjeri položaj elemenata, raspon i odabrane kanale.',invalid_formula:'Provjeri izvore, operaciju i dijeljenje nulom.',invalid_color:'Boja mora biti u obliku #RRGGBB.',invalid_display:'Provjeri postavke prikaza, raspored i kanale odabranih uređaja.',
  organization_exists:'Naziv organizacije već postoji.',organization_missing:'Organizacija nije pronađena.',
  invalid_account:'Provjeri naziv, e-mail i duljinu lozinke.',admin_missing:'Nema aktivnog administratora s tom adresom.',
@@ -109,11 +114,24 @@ function Channels({tenant,csrf,device,admin,catalog}:{tenant:string;csrf:string;
  const path='/api/v1/tenants/'+tenant+'/devices/'+device.id+'/sensors';
  const q=useQuery<{sensors:Sensor[]}>({queryKey:['tenant',tenant,'sensors',device.id],queryFn:({signal})=>api(path,{},signal)});
  const [adding,setAdding]=useState(false),[code,setCode]=useState(''),[label,setLabel]=useState(''),[unit,setUnit]=useState(''),[preset,setPreset]=useState(''),[rename,setRename]=useState(''),[newLabel,setNewLabel]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [deleteError,setDeleteError]=useState<{id:string;message:string}|null>(null)
+ async function removeChannel(s:Sensor){
+  if(busy||!window.confirm('Trajno obrisati kanal „'+nameOf(s)+'” s uređaja „'+device.name+'”?'))return
+  setBusy(true);setDeleteError(null)
+  try{
+   await api(path+'/'+s.id,{method:'DELETE',headers:{'X-CSRF-Token':csrf}})
+   if(rename===s.id)setRename('')
+   await client.invalidateQueries({queryKey:['tenant',tenant]})
+  }catch(e){setDeleteError({id:s.id,message:(e as Error).message})}
+  finally{setBusy(false)}
+ }
  async function refresh(){await client.invalidateQueries({queryKey:['tenant',tenant,'alarms']});await client.invalidateQueries({queryKey:['tenant',tenant,'series',device.id]});await client.invalidateQueries({queryKey:['tenant',tenant,'campbell-mappings',device.id]});await client.invalidateQueries({queryKey:['tenant',tenant,'sensors',device.id]});await client.invalidateQueries({queryKey:['tenant',tenant,'device',device.id]});}
  return <section><div className="section-title"><h2>Mjerni kanali</h2>{admin&&<button className="secondary" onClick={()=>setAdding(!adding)}>+ Dodaj kanal</button>}</div>
  {q.isPending&&<p>Učitavam kanale…</p>}{q.isError&&<p role="alert">{q.error.message}</p>}
  {admin&&q.data&&<Virtual list={q.data.sensors} create={async body=>{await api(path,post(body,csrf));await refresh()}}/>}
  {q.data?.sensors.map(s=><article key={s.id}><strong>{nameOf(s)}</strong>{s.formula&&<p>ƒ · {expression(s.formula,q.data!.sensors)}</p>}<p>{sourceOf(s)&&sourceOf(s)+' · '}{s.digital?'Digitalni · '+priorities[s.alarm_priority]:'Analogni · '+(s.unit||'bez jedinice')}</p>{admin&&<button className="secondary" onClick={()=>{setPriority(s.alarm_priority);setEditDigital(s.digital);setRename(s.id);setNewLabel(nameOf(s));setError('');}}>Uredi kanal</button>}
+ {admin&&<button type="button" className="secondary" style={{color:'#bb2835',background:'#fff1f2',marginInlineStart:6}} disabled={busy} onClick={()=>removeChannel(s)}>Obriši kanal</button>}
+ {deleteError?.id===s.id&&<p role="alert">{deleteError.message}</p>}
  {admin&&rename===s.id&&<form onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');try{await api(path+'/'+s.id,{...post({label:newLabel,digital:editDigital,alarm_priority:priority},csrf),method:'PUT'});await refresh();setRename('');}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}><label>Naziv<input required maxLength={120} value={newLabel} onChange={e=>setNewLabel(e.target.value)}/></label>{!s.formula&&<label>Vrsta kanala<TypeSelect value={editDigital} change={setEditDigital}/></label>}{editDigital&&<label>Prikaz alarma<select value={priority} onChange={e=>setPriority(Number(e.target.value))}>{priorities.map((title,n)=><option key={n} value={n}>{title}</option>)}</select></label>}{editDigital&&<p>Vrijednost iznad 0,5 znači aktivno stanje (1). Promjena vrijedi i za povijest.</p>}<button disabled={busy}>Spremi kanal</button><button type="button" className="secondary" onClick={()=>setRename('')}>Odustani</button></form>}</article>)}
  {admin&&adding&&<form onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');try{await api(path,post({key:code,label,unit:digital?'':unit,digital,alarm_priority:newPriority},csrf));await refresh();setAdding(false);setPreset('');setCode('');setLabel('');setUnit('');}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}>
  <label>Vrsta kanala<TypeSelect value={digital} change={setDigital}/></label>{digital?<><label>Ključ<input required pattern="[A-Za-z0-9_]{1,64}" value={code} onChange={e=>setCode(e.target.value)}/></label><label>Naziv<input required maxLength={120} value={label} onChange={e=>setLabel(e.target.value)}/></label><p className="hint">Bez jedinice. Iznad 0,5 je 1, inače 0.</p><label>Prikaz alarma<select value={newPriority} onChange={e=>setNewPriority(Number(e.target.value))}>{priorities.map((title,n)=><option key={n} value={n}>{title}</option>)}</select></label></>:<><label>Predložak<select value={preset} onChange={e=>{setPreset(e.target.value);const p=catalog.parameters.find(p=>p.code===e.target.value);if(p){setCode(p.code);setLabel(p.label);setUnit(p.unit);}else{setCode('');setLabel('');setUnit('');}}}><option value="">Ručni unos</option>{catalog.parameters.map(p=><option key={p.code} value={p.code}>{p.label} ({p.unit})</option>)}</select></label>
@@ -864,11 +882,11 @@ function App(){
  function refresh(){client.removeQueries({queryKey:['tenant']});client.setQueryData(['me'],null);setTenant('');void client.invalidateQueries({queryKey:['me']});}
  const account=(settings?:React.ReactNode)=>me.data?(<section className="toolbar"><div><strong>{me.data.user.email}</strong><p className="hint">{active?roles[active.role]:'Nema članstva'}</p></div><div><label htmlFor="tenant">Organizacija</label><select id="tenant" value={active?.tenant_id??''} onChange={e=>{void client.cancelQueries({queryKey:['tenant']});client.removeQueries({queryKey:['tenant']});setTenant(e.target.value);}}>{me.data.memberships.map(m=><option key={m.tenant_id} value={m.tenant_id}>{m.name}</option>)}</select></div>{me.data.superadmin&&<button onClick={()=>setPlatform(true)}>Organizacije</button>}{settings}<button className="secondary" onClick={async()=>{setError('');try{await api('/api/v1/auth/logout',post({},me.data!.user.csrf_token));refresh();}catch(e){setError((e as Error).message);}}}>Odjava</button>{error&&<p role="alert">{error}</p>}</section>):null;
  const management=me.data?.superadmin&&(platform||!active)
- return <main className={active||management?"signed":""}><header><div className="mark">M</div><div><h1>Marivect</h1><p>Nadzor udaljene opreme</p></div><span className="badge">0.18.0</span></header>
+ return <main className={active||management?"signed":""}><header><div className="mark">M</div><div><h1>Marivect</h1><p>Nadzor udaljene opreme</p></div><span className="badge">0.18.1</span></header>
  {me.isPending?<section role="status">Provjeravam sesiju…</section>:me.isError?<section role="alert">{me.error.message}<button onClick={()=>void me.refetch()}>Pokušaj ponovno</button></section>:!me.data?<Login done={completeLogin}/>:
  <>{management?<><div className="platformBar"><strong>Marivect · {me.data.user.email}</strong>
  <button className="secondary" onClick={async()=>{try{await api('/api/v1/auth/logout',post({},me.data!.user.csrf_token));refresh()}catch(e){setError((e as Error).message)}}}>Odjava</button>{error&&<p role="alert">{error}</p>}</div>
  <Administration name="Marivect" request={api} back={active?()=>setPlatform(false):undefined} send={async(path,data)=>{await api(path,post(data,me.data!.user.csrf_token));setPlatform(true);await me.refetch()}}/></>:active?<Board key={active.tenant_id} member={active} csrf={me.data.user.csrf_token} account={account}/>:account()}</>}
- <footer>Marivect 0.18.0 · Nadzor udaljene opreme</footer></main>;
+ <footer>Marivect 0.18.1 · Nadzor udaljene opreme</footer></main>;
 }
 createRoot(document.getElementById('root')!).render(<React.StrictMode><QueryClientProvider client={client}><App/></QueryClientProvider></React.StrictMode>);

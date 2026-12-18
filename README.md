@@ -1,6 +1,12 @@
-# Marivect 0.18.0
+# Marivect 0.18.1
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
+
+## Brisanje mjernog kanala · 0.18.1
+
+Administrator organizacije otvara **Uređaji → odabrani uređaj → Mjerni kanali → Obriši kanal** i potvrđuje naziv kanala i uređaja. Moguće je obrisati i virtualni kanal bez povijesti. Baza štiti mjerenja, alarme, pravila, mapiranja i rasporede. API dodatno provjerava ovisne formule. Nakon brisanja provjeri elemente SCADA sheme koji su koristili taj kanal.
+
+Za nadogradnju s 0.18.0 pokreni `git pull --ff-only origin master` i `sudo docker compose up -d --build`. Migracija 0022 dodaje pravo brisanja kanala uz postojeću izolaciju organizacija.
 
 ## Zajednički SCADA pregled · 0.18.0
 
