@@ -1,6 +1,24 @@
-# Marivect 0.21.0
+# Marivect 0.22.0
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
+
+## GPS i nadzor sidrišta · 0.22.0
+
+Za nadogradnju s 0.21.0 napravi sigurnosnu kopiju baze i pokreni
+
+```bash
+git pull --ff-only origin master
+sudo docker compose up -d --build
+```
+
+Migracija 0025 dodaje GPS nadzor po uređaju. Postojeće lokacije ostaju nepromijenjene.
+
+1. Na Campbell uređaju poveži dva analogna kanala za širinu i dužinu. Vrijednosti moraju biti decimalni stupnjevi s istim vremenom mjerenja. Sirovi NMEA format stupnjeva i minuta nije podržan.
+2. Kao administrator otvori **Objekti → odaberi objekt → GPS**. Odaberi kanale Latitude i Longitude. Provjeri sidrište, koje se početno popunjava iz lokacije, i upiši radijus od 1 do 100 000 m. Predloženih 30 m prilagodi stvarnom sidrištu.
+3. Klikni **Uključi GPS nadzor**. Sustav provjerava i postojeći zadnji par mjerenja. Na karti su vidljivi krug, sidrište i spoj do bove. Klik na marker prikazuje udaljenost i vrijeme zadnje valjane pozicije.
+4. Izlazak iz kruga pokreće kritični alarm. Povratak na granicu ili unutar kruga zatvara događaj. Promjena zone zatvara prethodni alarm i ponovno procjenjuje poziciju. Isključivanje vraća fiksnu lokaciju.
+
+Izračun koristi haversine formulu. Odbacuju se par (0, 0), koordinate izvan raspona i mjerenja više od minute u budućnosti. Bez novog valjanog para ostaje zadnji položaj. Nakon tri očekivana intervala (30 minuta bez postavljenog intervala) dobiva oznaku zastarjele pozicije. Gubitak GPS podataka sam po sebi ne zatvara postojeći alarm i ne otvara zaseban alarm. Nema filtriranja GPS odstupanja ni odgode aktivacije.
 
 ## TV prikaz i rotacija shema · 0.21.0
 

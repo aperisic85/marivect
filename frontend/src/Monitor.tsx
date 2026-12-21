@@ -1,3 +1,4 @@
+import Gps,{position,type Config as GpsConfig} from './Gps'
 import Fleet from './Fleet'
 import {Scada} from './Scada'
 import {nameOf} from './channelNames'
@@ -13,7 +14,7 @@ import './monitor.css'
 import {AlarmPanel,type Feed} from './Alarms'
 import {BellRing,Menu as MenuIcon,X,ChevronDown,UserRound,ArrowUpRight,Building2} from 'lucide-react'
 
-export type Device={id:string;name:string;site:string|null;model:string|null;last:string|null;period:number|null;state:keyof typeof states;lat:number|null;lon:number|null}
+export type Device={gps: GpsConfig|null;site_lat:number|null;site_lon:number|null;id:string;name:string;site:string|null;model:string|null;last:string|null;period:number|null;state:keyof typeof states;lat:number|null;lon:number|null}
 export type Channel={alarm_priority:number;digital:boolean;key:string;label:string|null;unit:string;value:number|null;observed_at:string|null;received_at:string|null}
 type Series={rows:[string,Record<string,number>][];limited:boolean}
 type RequestFn=<T>(path:string,options?:RequestInit,signal?:AbortSignal)=>Promise<T>
@@ -167,9 +168,10 @@ export function Monitor(p:Props&{feed:Feed;page:Page;go:(page:Page)=>void;select
 }
 function SiteMap({devices,open,alarms,embedded=false}:{embedded?:boolean;alarms:Map<string,number>;devices:Device[];open:(d:Device)=>void}){
  const ref=useRef<HTMLDivElement>(null)
+ const view=useRef<{center:L.LatLng;zoom:number}|null>(null)
  const located=devices.filter(d=>d.lat!=null&&d.lon!=null)
  const action=useRef(open);action.current=open
- const key=JSON.stringify(located.map(d=>[d.id,d.name,d.lat,d.lon,d.state,alarms.get(d.id)]))
+ const key=JSON.stringify(located.map(d=>[d.id,d.name,d.lat,d.lon,d.gps,d.state,alarms.get(d.id)]))
  useEffect(()=>{if(!ref.current||!located.length)return
  const map=L.map(ref.current,{scrollWheelZoom:!embedded})
  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'strict-origin-when-cross-origin',attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map)
@@ -177,12 +179,23 @@ function SiteMap({devices,open,alarms,embedded=false}:{embedded?:boolean;alarms:
  for(const d of located){const k=d.lat+','+d.lon;groups.set(k,[...groups.get(k)??[],d])}
  const bounds=L.latLngBounds([])
  for(const ds of groups.values()){const d=ds.find(late)??ds[0],pos=L.latLng(d.lat!,d.lon!);bounds.extend(pos)
+ for(const item of ds){
+  const g=item.gps
+  if(!g)continue
+  const centre=L.latLng(g.anchor_lat,g.anchor_lon)
+  const color=g.stale?'#64748b':(g.metres??0)>g.radius?'#dc2626':'#008272'
+  const zone=L.circle(centre,{radius:g.radius,color,weight:2,fillOpacity:0.1}).addTo(map)
+  bounds.extend(zone.getBounds())
+  L.polyline([centre,pos],{color,weight:2,dashArray:'5 4'}).addTo(map)
+  L.circleMarker(centre,{radius:4,color,fillOpacity:1}).addTo(map).bindTooltip('Sidrište · '+g.radius+' m')
+ }
  const box=document.createElement('div')
- for(const item of ds){const b=document.createElement('button');b.textContent=item.name+(alarms.has(item.id)?' · Alarmi '+alarms.get(item.id):'')+' →';b.onclick=()=>action.current(item);box.append(b)}
- L.circleMarker(pos,{radius:9,color:'#fff',weight:2,fillColor:ds.some(v=>alarms.has(v.id))?'#e11d48':colors[d.state],fillOpacity:1}).addTo(map).bindTooltip(()=>{const el=document.createElement('span');el.textContent=ds.map(v=>v.name).join(', ');return el}).bindPopup(box)}
- map.fitBounds(bounds,{maxZoom:13,padding:[30,30]});const observer=new ResizeObserver(()=>map.invalidateSize());observer.observe(ref.current);return ()=>{observer.disconnect();map.remove()}
+ for(const item of ds){const b=document.createElement('button');b.textContent=item.name+(item.gps?' · '+position(item)+' · '+date(item.gps.stamp):'')+(alarms.has(item.id)?' · Alarmi '+alarms.get(item.id):'')+' →';b.onclick=()=>action.current(item);box.append(b)}
+ L.circleMarker(pos,{radius:9,color:'#fff',weight:2,fillColor:ds.some(v=>alarms.has(v.id))?'#e11d48':d.gps?.stale?'#64748b':colors[d.state],fillOpacity:1}).addTo(map).bindTooltip(()=>{const el=document.createElement('span');el.textContent=ds.map(v=>v.name).join(', ');return el}).bindPopup(box)}
+ if(view.current)map.setView(view.current.center,view.current.zoom);else map.fitBounds(bounds,{maxZoom:located.some(d=>d.gps)?18:13,padding:[30,30]});const observer=new ResizeObserver(()=>map.invalidateSize());observer.observe(ref.current);return ()=>{view.current={center:map.getCenter(),zoom:map.getZoom()};observer.disconnect();map.remove()}
  },[key,embedded])
- return <><h2>Karta objekata</h2><p>{located.length} od {devices.length} uređaja ima koordinate lokacije.</p>{located.length>0&&<div className="mvMap" ref={ref}/>}</>
+ return <><h2>Karta objekata</h2><p>{located.length} od {devices.length} uređaja ima poznat položaj. GPS nadzor · {devices.filter(d=>d.gps).length}.</p>{located.length>0&&<div className="mvMap" ref={ref}/>}
+ {!embedded&&devices.filter(d=>d.gps).map(d=><button className="btn" key={d.id} onClick={()=>open(d)}>{d.name} · {position(d)}</button>)}</>
 }
 function Detail(p:Props&{alarms:React.ReactNode;d:Device;back:()=>void}){
  const {d,back}=p
@@ -196,13 +209,13 @@ function Detail(p:Props&{alarms:React.ReactNode;d:Device;back:()=>void}){
  const groups=new Map<string,Channel[]>()
  for(const c of cards.filter(c=>!c.digital)){const title=/^(v|a|ma|mv|w|wh|ah|kw|mah)$/i.test(c.unit)?'Energija':/^(°c|%|hpa|m\/s|mm|°|bar)$/i.test(c.unit)?'Okoliš':'Mjerenja';groups.set(title,[...groups.get(title)??[],c])}
  return <div className="object-detail"><div className="detail-header"><button className="back-link" onClick={back}><ArrowLeft size={16}/> Natrag</button><div className="line"><div className="detail-name-row"><h2>{d.name}</h2><Badge d={d}/></div>{p.manage&&<button className="btn" onClick={()=>p.manage?.(d.id)}><Settings size={15}/> Postavke</button>}</div><div className="detail-meta"><MapPin size={14}/>{site(d)} · {d.model||'Udaljeni uređaj'} <Clock size={14}/> Zadnji prijam {date(d.last)}</div></div>
- {p.alarms}<div className="detail-tabs">{['SCADA','Pregled','Grafovi','Tablica'].filter(t=>t!=='Grafovi'||analog.length>0).map((t,i)=>{const Icon=t==='Tablica'?Table2:t==='SCADA'?LayoutGrid:t==='Grafovi'?ChartIcon:Activity;return <button key={t} className={'tab-btn '+(tab===t?'active':'')} onClick={()=>setTab(t)}><Icon size={16}/>{t}</button>})}</div>
- {q.isPending?<p>Učitavam mjerenja…</p>:q.isError?<p role="alert">{q.error.message}</p>:!channels.length&&tab!=='SCADA'?<p>Nema povezanih kanala.</p>:<>
+ {p.alarms}<div className="detail-tabs">{['SCADA','Pregled','GPS','Grafovi','Tablica'].filter(t=>t!=='Grafovi'||analog.length>0).map((t,i)=>{const Icon=t==='GPS'?MapPin:t==='Tablica'?Table2:t==='SCADA'?LayoutGrid:t==='Grafovi'?ChartIcon:Activity;return <button key={t} className={'tab-btn '+(tab===t?'active':'')} onClick={()=>setTab(t)}><Icon size={16}/>{t}</button>})}</div>
+ {q.isPending?<p>Učitavam mjerenja…</p>:q.isError?<p role="alert">{q.error.message}</p>:!channels.length&&tab!=='SCADA'&&tab!=='GPS'?<p>Nema povezanih kanala.</p>:<>
  {tab==='Pregled'&&<><div className="line"><span>Očekivani interval · {d.period?d.period+' s':'nije zadan'}</span><button className="btn" onClick={()=>q.refetch()}><RefreshCw size={14}/> Osvježi</button></div>
  {!cards.length&&<p>Sve kartice su skrivene u postavkama prikaza.</p>}
  {digital.length>0&&<div><h3>Digitalna stanja · {digital.filter(c=>c.value===1).length} aktivno</h3><div className="metrics-grid">{digital.map(c=><div key={c.key} className={'card bit '+(c.value==null?'unknown':!c.alarm_priority?'signal':c.value===1?'on':'off')}><strong>{channelName(c)}</strong><div><i/>{c.value==null?'Nema podatka':c.value===1?'1 · Aktivno':'0 · Neaktivno'}</div><time>{date(c.observed_at)}</time></div>)}</div></div>}
  {Array.from(groups).map(([name,ch])=><div key={name}><h3>{name}</h3><div className="metrics-grid">{ch.map(c=>{const Icon=/^m?v$/i.test(c.unit)?Battery:/^m?a$/i.test(c.unit)?Zap:/°c/i.test(c.unit)?Thermometer:Activity;return <button className="metricLink" key={c.key} onClick={()=>{setFocus(c.key);setTab('Grafovi')}}><MetricCard decimals={rules.find(r=>r.key===c.key)?.decimals} icon={<Icon size={19}/>} label={channelName(c)} value={c.value} unit={c.unit}/><time>{date(c.observed_at)}</time><ChartIcon className="metricAction" size={16}/></button>})}</div></div>)}</>}
- {tab==='SCADA'?<Scada period={d.period} tenant={p.tenant} device={d.id} channels={channels} request={p.request} csrf={p.csrf} stale={late(d)||!d.last}/>:tab==='Tablica'&&!columns.length?<p>Svi stupci su skriveni u postavkama prikaza.</p>:tab!=='Pregled'&&<Analysis {...p} devices={[d]} choices={[tab==='Tablica'?columns:analog]} table={tab==='Tablica'} focus={focus}/>}</>}
+ {tab==='GPS'?<Gps {...p} channels={channels} key={JSON.stringify([d.id,d.gps?.north,d.gps?.east,d.gps?.radius,d.gps?.anchor_lat,d.gps?.anchor_lon])}/>:tab==='SCADA'?<Scada period={d.period} tenant={p.tenant} device={d.id} channels={channels} request={p.request} csrf={p.csrf} stale={late(d)||!d.last}/>:tab==='Tablica'&&!columns.length?<p>Svi stupci su skriveni u postavkama prikaza.</p>:tab!=='Pregled'&&<Analysis {...p} devices={[d]} choices={[tab==='Tablica'?columns:analog]} table={tab==='Tablica'} focus={focus}/>}</>}
  </div>
 }
 function Compare(p:Props&{devices:Device[]}){

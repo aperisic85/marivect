@@ -52,16 +52,17 @@ async fn list(
             ORDER BY started_at DESC LIMIT 200)
          )
          SELECT jsonb_build_object('id',a.id,'device',a.device_id,'name',d.name,'site',l.name,
-           'label',CASE WHEN a.condition='offline' THEN 'Prekid komunikacije' ELSE coalesce(s.label,s.key) END,
+           'label',CASE WHEN a.condition='offline' THEN 'Prekid komunikacije' WHEN a.condition='geofence' THEN 'Izlazak iz zone sidrišta' ELSE coalesce(s.label,s.key) END,
            'escalated',a.cleared_at IS NULL AND a.acknowledged_at IS NULL
               AND ($2::integer[])[a.priority]>0
               AND now()>=a.detected_at+make_interval(mins=>($2::integer[])[a.priority]),
-           'kind',a.condition,'trip',a.trip_value,'unit',s.unit,'note',a.ack_note,'muted',o.muted_until,'priority',a.priority,'start',a.started_at,
+           'kind',a.condition,'trip',a.trip_value,'unit',CASE WHEN a.condition='geofence' THEN 'm' ELSE s.unit END,'note',a.ack_note,'muted',o.muted_until,'priority',a.priority,'start',a.started_at,
            'end',a.cleared_at,'reason',a.end_reason,'ack',a.acknowledged_at,'by',a.acknowledged_by,
-           'last',CASE WHEN a.condition='offline' THEN o.last_seen ELSE v.observed_at END,'stale',d.expected_interval_seconds IS NOT NULL AND
+           'last',CASE WHEN a.condition='offline' THEN o.last_seen WHEN a.condition='geofence' THEN g.stamp ELSE v.observed_at END,'stale',d.expected_interval_seconds IS NOT NULL AND
                 v.received_at < now()-make_interval(secs=>3*d.expected_interval_seconds))
          FROM events a JOIN devices d ON (d.tenant_id,d.id)=(a.tenant_id,a.device_id)
          LEFT JOIN sensors s ON (s.tenant_id,s.id)=(a.tenant_id,coalesce(a.sensor_id,a.analog_id))
+         LEFT JOIN gps_fences g ON (g.tenant_id,g.device_id)=(a.tenant_id,a.device_id)
          LEFT JOIN alarm_options o ON (o.tenant_id,o.device_id)=(a.tenant_id,a.device_id)
          LEFT JOIN sites l ON (l.tenant_id,l.id)=(d.tenant_id,d.site_id)
          LEFT JOIN device_latest_values v ON (v.tenant_id,v.sensor_id)=(a.tenant_id,s.id)
