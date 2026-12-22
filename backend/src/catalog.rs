@@ -334,6 +334,8 @@ struct DisplayChannel {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct DisplayConfig {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    skin: Option<String>,
     name: String,
     logo: String,
     color: String,
@@ -475,7 +477,8 @@ async fn save_display(
             !widths.get(id).is_some_and(|n| (min..=3).contains(n))
         })
     });
-    if bad_order || bad_widths || input.name.chars().count() > 40 || input.name.chars().any(char::is_control)
+    if input.skin.as_deref().is_some_and(|s| !matches!(s, "classic" | "lagoon" | "terminal" | "terra"))
+        || bad_order || bad_widths || input.name.chars().count() > 40 || input.name.chars().any(char::is_control)
         || !valid_color(&input.color)
         || !(input.stats || input.alarms || input.reception || input.sites || input.map)
         || input.logo.len() > 65536

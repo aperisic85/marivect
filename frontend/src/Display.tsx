@@ -1,3 +1,4 @@
+import {ThemeCards} from './Themes'
 import {describeChannels,readable,byDevice,type DeviceChannel} from './channelNames'
 import React,{createContext,useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
@@ -8,7 +9,7 @@ const widgets={stats:'Sažetak objekata',alarms:'Prioritetni alarmi',reception:'
 type Widget=keyof typeof widgets
 const order=Object.keys(widgets) as Widget[]
 const widths:Record<Widget,number>={stats:3,alarms:2,reception:1,sites:3,map:3}
-export const defaults={name:'',logo:'',color:'#102839',stats:true,alarms:true,reception:true,sites:true,map:false,order,widths,channels:[] as Rule[],device_rules:{} as Record<string,Rule[]>}
+export const defaults={skin:'classic',name:'',logo:'',color:'#102839',stats:true,alarms:true,reception:true,sites:true,map:false,order,widths,channels:[] as Rule[],device_rules:{} as Record<string,Rule[]>}
 export type Config=typeof defaults
 export function navigationStyle(backgroundColor:string){
  const linear=[1,3,5].map(i=>{
@@ -76,10 +77,11 @@ export function arrange<T extends {key:string}>(all:T[],rules:Rule[],view:'card'
  }
  return result.concat([...index.values()])
 }
-export function DisplayEditor({config,tenant,load,save,back}:{config:Config;tenant:string;load:()=>Promise<DeviceChannel[]>;save:(v:Config,colorOnly:boolean)=>Promise<void>;back:()=>void}){
+export function DisplayEditor({config,tenant,load,save,back,preview}:{preview:(skin:string)=>void;config:Config;tenant:string;load:()=>Promise<DeviceChannel[]>;save:(v:Config,colorOnly:boolean)=>Promise<void>;back:()=>void}){
  const keys=useQuery({queryKey:['tenant',tenant,'displayKeys'],queryFn:load})
  const [initial]=useState(config)
  const [draft,set]=useState(config),[busy,wait]=useState(false),[error,fail]=useState('')
+ React.useLayoutEffect(()=>{preview(draft.skin);return ()=>preview('')},[draft.skin,preview])
  const [selected,selectDevice]=useState('')
  const groups=React.useMemo(()=>byDevice(keys.data??[]),[keys.data])
  const device=groups.has(selected)?selected:groups.keys().next().value??''
@@ -126,7 +128,8 @@ export function DisplayEditor({config,tenant,load,save,back}:{config:Config;tena
  const empty=!order.some(k=>draft[k])
  return <form className="displayEditor" onSubmit={submit}>
  <h1>Prilagodba prikaza</h1>
- <p>Promjene vrijede za sve korisnike ove organizacije.</p>
+ <p>Tema vrijedi za cijelu organizaciju. Ako u izborniku računa odabereš vlastitu temu, ona ima prednost nakon izlaska iz pregleda.</p>
+ <ThemeCards selected={draft.skin} change={skin=>patch({skin})}/>
  <div className="displayCols">
  <section><h2>Identitet organizacije</h2>
  <div className="brandSample" style={navigationStyle(draft.color)}>{draft.logo&&<img src={draft.logo} alt=""/>}{draft.name||'Marivect'}</div>

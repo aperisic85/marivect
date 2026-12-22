@@ -1,6 +1,16 @@
-# Marivect 0.22.0
+# Marivect 0.22.1
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
+
+## Teme sučelja · 0.22.1
+
+Za nadogradnju s 0.22.0 pokreni `git pull --ff-only origin master` i `sudo docker compose up -d --build`. Ažuriraj API i frontend zajedno. Nema nove migracije baze.
+
+- **Račun → Tema na ovom uređaju** odmah mijenja izgled. Preglednik pamti odabir po organizaciji, uključujući druge korisnike istog profila preglednika. Odabirom **Organizacijska** ponovno se koristi zajednička tema.
+- **Račun → Prilagodba prikaza → Tema organizacije** omogućuje administratoru pregled i spremanje zadane teme. Odaberi **Spremi prikaz** ili **Odustani**. Ostali uređaji preuzimaju promjenu pri osvježavanju postavki.
+- **Marivect** zadržava dosadašnji izgled. **Laguna** koristi tirkizne naglaske i zaobljene kartice. **Terminal** ima kompaktnije tablice i brojke jednake širine. **Terra** ima tople tonove i veće naslove.
+
+Sunce i mjesec prebacuju svijetli i tamni način neovisno o temi. Boja navigacije, logotip i boje stanja na SCADA elementima ostaju zasebne postavke.
 
 ## GPS i nadzor sidrišta · 0.22.0
 

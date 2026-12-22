@@ -1,0 +1,37 @@
+html[data-skin=lagoon],.skinCard[data-skin=lagoon]{--bg:#e6f4f3;--bg2:#fff;--bg3:#d4edea;--border:#bfdeda;--text:#103940;--text2:#456669;--accent:#006d71;--success:#087352;--curve:19px}
+html[data-theme=dark][data-skin=lagoon],[data-theme=dark] .skinCard[data-skin=lagoon]{--bg:#061c26;--bg2:#0e2b36;--bg3:#163c47;--border:#25505c;--text:#edfcff;--text2:#a1c5cf;--accent:#4ce8d0;--success:#69e8ad}
+html[data-skin=terminal],.skinCard[data-skin=terminal]{--bg:#e3e7ed;--bg2:#fafbfc;--bg3:#e3e9f2;--border:#c2cad5;--text:#101d31;--text2:#46556e;--accent:#154bc2;--success:#006748;--curve:3px}
+html[data-theme=dark][data-skin=terminal],[data-theme=dark] .skinCard[data-skin=terminal]{--bg:#090c10;--bg2:#13181e;--bg3:#202830;--border:#35404e;--text:#f4f7fa;--text2:#b2bdcc;--accent:#83bdff;--success:#62e7ab}
+html[data-skin=terra],.skinCard[data-skin=terra]{--bg:#f4efe6;--bg2:#fffdf9;--bg3:#ede5d7;--border:#dbceba;--text:#312a25;--text2:#685b50;--accent:#99421f;--success:#27694b;--curve:10px}
+html[data-theme=dark][data-skin=terra],[data-theme=dark] .skinCard[data-skin=terra]{--bg:#201d1a;--bg2:#2e2925;--bg3:#40382f;--border:#544a40;--text:#fff5e6;--text2:#d5c3af;--accent:#ffab79;--success:#8edba1}
+.signed .topDeck .toolbar{max-height:calc(100dvh - 85px);overflow:auto}
+.skinGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr));gap:12px}
+.signed .skinGrid button.skinCard{display:grid;align-content:start;gap:8px;white-space:normal;text-align:left;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:var(--curve,12px);padding:10px;margin:0;width:100%;min-width:0}
+.signed .skinGrid .skinCard[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:1px}
+.skinCard small{color:var(--text2);font-weight:500;line-height:1.45}
+.skinDemo{display:grid;gap:7px;background:var(--bg);border-radius:var(--curve,8px);padding:9px;font-size:12px}
+.skinDemo>span{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.skinDemo i{font-style:normal;color:var(--danger)}
+.skinDemo strong{flex:1;background:var(--bg2);padding:9px 3px;text-align:center;border-radius:var(--curve,6px);font-size:14px}
+.skinDemo b{color:var(--accent);font-size:11px}
+html:is([data-skin=lagoon],[data-skin=terra],[data-skin=terminal]) .signed :is(.dl .card,.dl .stat-card,.dl .detail-header,.alarmPanel,.flScroll,.scReading,.scScroll,.displayEditor section,.toolbar,.tvPanel:not(.live)){border-radius:var(--curve);border-color:var(--border)}
+html:is([data-skin=lagoon],[data-skin=terra],[data-skin=terminal]) .signed .scReading.alarm{border-color:var(--danger)}
+html:is([data-skin=lagoon],[data-skin=terra],[data-skin=terminal]) .signed :is(.tvPanel.live>.tvBar,.tvPanel.live .tvBar button){background:var(--bg2);color:var(--text)}
+html:is([data-skin=lagoon],[data-skin=terra],[data-skin=terminal]) .signed .tvPanel.live .tvBar small{color:var(--text2)}
+html[data-skin=lagoon] .signed :is(.dl .card,.scReading,.flScroll,.dl .stat-card){box-shadow:0 6px 22px #00565f10}
+html[data-skin=lagoon] .signed .dl .stat-icon{border-radius:50%}
+html[data-skin=lagoon] .signed .dl .detail-tabs{border-radius:24px}
+html[data-skin=lagoon] .signed .dl .tab-btn{border-radius:22px}
+html[data-skin=lagoon] .signed .flScroll th{background:var(--bg3);color:var(--accent)}
+html[data-skin=terminal] .signed :is(.scReading strong,.flScroll tbody,.aRow time,.stat-value,.tvName,.scMeasure b),.skinCard[data-skin=terminal] .skinDemo{font-family:ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
+html[data-skin=terminal] .signed :is(.flScroll td,.flScroll th,.aRow,.operational-row){padding-block:7px}
+html[data-skin=terminal] .signed .dl .stat-card{padding:10px 14px;min-height:76px}
+html[data-skin=terminal] .signed :is(.dl .stat-icon,.dl .detail-tabs,.dl .tab-btn,.btn){border-radius:3px}
+html[data-skin=terminal] .signed :is(.flScroll th,.aLegend){text-transform:uppercase;letter-spacing:.055em;font-size:11px}
+html[data-skin=terminal] .signed .flScroll tbody tr:nth-child(even):not(:hover){background:var(--bg)}
+html[data-skin=terra] .signed :is(.dl h2,.tvName b,.displayEditor h1),.skinCard[data-skin=terra] .skinDemo strong{font-family:Georgia,serif;letter-spacing:-.02em}
+html[data-skin=terra] .signed .dl h2{font-size:clamp(20px,2vw,30px)}
+html[data-skin=terra] .signed .flScroll :is(td,th){padding-block:16px}
+html[data-skin=terra] .signed .scReading:not(.alarm){box-shadow:0 3px 0 var(--border)}
+.skinCard[data-skin=classic]{--bg:#f1f5f8;--bg2:#fff;--bg3:#eaf1f5;--border:#dce5eb;--text:#142e40;--text2:#506a7b;--accent:#007b78;--curve:12px}
+[data-theme=dark] .skinCard[data-skin=classic]{--bg:#0e1923;--bg2:#172633;--bg3:#203644;--border:#2e4454;--text:#edf4f8;--text2:#adc2d0;--accent:#62ddc6}
