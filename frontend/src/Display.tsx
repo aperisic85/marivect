@@ -9,16 +9,8 @@ const widgets={stats:'Sažetak objekata',alarms:'Prioritetni alarmi',reception:'
 type Widget=keyof typeof widgets
 const order=Object.keys(widgets) as Widget[]
 const widths:Record<Widget,number>={stats:3,alarms:2,reception:1,sites:3,map:3}
-export const defaults={skin:'classic',name:'',logo:'',color:'#102839',stats:true,alarms:true,reception:true,sites:true,map:false,order,widths,channels:[] as Rule[],device_rules:{} as Record<string,Rule[]>}
+export const defaults={skin:'classic',name:'',logo:'',stats:true,alarms:true,reception:true,sites:true,map:false,order,widths,channels:[] as Rule[],device_rules:{} as Record<string,Rule[]>}
 export type Config=typeof defaults
-export function navigationStyle(backgroundColor:string){
- const linear=[1,3,5].map(i=>{
-  const c=parseInt(backgroundColor.slice(i,i+2),16)/255
-  return c<=0.04045?c/12.92:((c+0.055)/1.055)**2.4
- })
- const luminance=0.2126*linear[0]+0.7152*linear[1]+0.0722*linear[2]
- return {backgroundColor,color:luminance>0.179?'#000000':'#ffffff'}
-}
 export const Display=createContext(defaults)
 export function deviceRules(config:Config,id:string){
  return config.device_rules[id]??config.channels
@@ -77,9 +69,8 @@ export function arrange<T extends {key:string}>(all:T[],rules:Rule[],view:'card'
  }
  return result.concat([...index.values()])
 }
-export function DisplayEditor({config,tenant,load,save,back,preview}:{preview:(skin:string)=>void;config:Config;tenant:string;load:()=>Promise<DeviceChannel[]>;save:(v:Config,colorOnly:boolean)=>Promise<void>;back:()=>void}){
+export function DisplayEditor({config,tenant,load,save,back,preview}:{preview:(skin:string)=>void;config:Config;tenant:string;load:()=>Promise<DeviceChannel[]>;save:(v:Config)=>Promise<void>;back:()=>void}){
  const keys=useQuery({queryKey:['tenant',tenant,'displayKeys'],queryFn:load})
- const [initial]=useState(config)
  const [draft,set]=useState(config),[busy,wait]=useState(false),[error,fail]=useState('')
  React.useLayoutEffect(()=>{preview(draft.skin);return ()=>preview('')},[draft.skin,preview])
  const [selected,selectDevice]=useState('')
@@ -120,10 +111,9 @@ export function DisplayEditor({config,tenant,load,save,back,preview}:{preview:(s
  async function submit(e:React.FormEvent){
   e.preventDefault()
   const data={...draft,name:draft.name.trim()}
-  const colorOnly=data.color!==initial.color && JSON.stringify({...data,color:initial.color})===JSON.stringify(initial)
-  if(!colorOnly&&new Blob([JSON.stringify(data)]).size>65536)return fail('Postavke prelaze 64 KB. Ukloni logotip ili smanji broj prilagodbi.')
+  if(new Blob([JSON.stringify(data)]).size>65536)return fail('Postavke prelaze 64 KB. Ukloni logotip ili smanji broj prilagodbi.')
   wait(true);fail('')
-  try{await save(data,colorOnly);back()}catch(err){fail((err as Error).message)}finally{wait(false)}
+  try{await save(data);back()}catch(err){fail((err as Error).message)}finally{wait(false)}
  }
  const empty=!order.some(k=>draft[k])
  return <form className="displayEditor" onSubmit={submit}>
@@ -131,12 +121,10 @@ export function DisplayEditor({config,tenant,load,save,back,preview}:{preview:(s
  <p>Tema vrijedi za cijelu organizaciju. Ako u izborniku računa odabereš vlastitu temu, ona ima prednost nakon izlaska iz pregleda.</p>
  <ThemeCards selected={draft.skin} change={skin=>patch({skin})}/>
  <div className="displayCols">
- <section><h2>Identitet organizacije</h2>
- <div className="brandSample" style={navigationStyle(draft.color)}>{draft.logo&&<img src={draft.logo} alt=""/>}{draft.name||'Marivect'}</div>
- <label>Naziv u navigaciji<input maxLength={40} placeholder="Marivect" value={draft.name} onChange={e=>patch({name:e.target.value})}/></label>
+ <section><h2>Logotip organizacije</h2>
+ <div className="brandSample">{draft.logo&&<img src={draft.logo} alt=""/>}{draft.name||'Marivect'}</div>
  <label>Logotip<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={e=>{const file=e.target.files?.[0];if(file)void upload(file);e.target.value=''}}/></label>
  {draft.logo&&<button type="button" className="secondary" onClick={()=>patch({logo:''})}>Ukloni logotip</button>}
- <label>Boja navigacije<input type="color" value={draft.color} onChange={e=>patch({color:e.target.value})}/></label>
  </section>
  <section><h2>Operativni pregled</h2>
  <LayoutEditor draft={draft} patch={patch}/>

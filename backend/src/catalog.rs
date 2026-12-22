@@ -13,7 +13,7 @@ use uuid::Uuid;
 pub fn routes() -> Router<PgPool> {
     Router::new()
         .merge(scada::routes())
-        .route("/api/v1/tenants/{tenant}/display", get(display).put(save_display).patch(save_color))
+        .route("/api/v1/tenants/{tenant}/display", get(display).put(save_display))
         .route("/api/v1/tenants/{tenant}/display/channels", get(display_channels))
         .route("/api/v1/tenants/{tenant}/display/keys", get(display_keys))
         .route(
@@ -338,7 +338,6 @@ struct DisplayConfig {
     skin: Option<String>,
     name: String,
     logo: String,
-    color: String,
     stats: bool,
     alarms: bool,
     reception: bool,
@@ -361,7 +360,7 @@ async fn display(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     auth::access(&db, &headers, tenant).await?;
     let mut tx = tenant_tx(&db, tenant).await?;
-    let config = sqlx::query_scalar("SELECT config FROM display_settings WHERE tenant_id=$1")
+    let config = sqlx::query_scalar("SELECT config - 'color'::text FROM display_settings WHERE tenant_id=$1")
         .bind(tenant)
         .fetch_optional(&mut *tx)
         .await?;
@@ -425,38 +424,8 @@ async fn display_keys(
     Ok(Json(keys))
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ColorChange {
-    color: String,
-}
-
 fn valid_color(color: &str) -> bool {
     color.len() == 7 && color.starts_with('#') && color[1..].bytes().all(|b| b.is_ascii_hexdigit())
-}
-
-async fn save_color(
-    State(db): State<PgPool>,
-    headers: HeaderMap,
-    Path(tenant): Path<Uuid>,
-    Json(input): Json<ColorChange>,
-) -> Result<Json<serde_json::Value>, ApiError> {
-    registry::admin(&db, &headers, tenant).await?;
-    if !valid_color(&input.color) {
-        return Err(ApiError(StatusCode::UNPROCESSABLE_ENTITY, "invalid_color"));
-    }
-    let mut tx = tenant_tx(&db, tenant).await?;
-    let config: serde_json::Value = sqlx::query_scalar(
-        "INSERT INTO display_settings(tenant_id,config) VALUES ($1,jsonb_build_object('color',$2::text))
-         ON CONFLICT (tenant_id) DO UPDATE SET config=display_settings.config || EXCLUDED.config
-         RETURNING config",
-    )
-    .bind(tenant)
-    .bind(input.color)
-    .fetch_one(&mut *tx)
-    .await?;
-    tx.commit().await?;
-    Ok(Json(config))
 }
 
 async fn save_display(
@@ -477,9 +446,8 @@ async fn save_display(
             !widths.get(id).is_some_and(|n| (min..=3).contains(n))
         })
     });
-    if input.skin.as_deref().is_some_and(|s| !matches!(s, "classic" | "lagoon" | "terminal" | "terra"))
+    if input.skin.as_deref().is_some_and(|s| !matches!(s, "classic" | "lagoon" | "terminal" | "terra" | "aero"))
         || bad_order || bad_widths || input.name.chars().count() > 40 || input.name.chars().any(char::is_control)
-        || !valid_color(&input.color)
         || !(input.stats || input.alarms || input.reception || input.sites || input.map)
         || input.logo.len() > 65536
         || (!input.logo.is_empty() && !input.logo.starts_with("data:image/png;base64,iVBORw0KGgo"))

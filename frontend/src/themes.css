@@ -14,10 +14,10 @@ html[data-theme=dark][data-skin=terra],[data-theme=dark] .skinCard[data-skin=ter
 .skinDemo i{font-style:normal;color:var(--danger)}
 .skinDemo strong{flex:1;background:var(--bg2);padding:9px 3px;text-align:center;border-radius:var(--curve,6px);font-size:14px}
 .skinDemo b{color:var(--accent);font-size:11px}
-html:is([data-skin=lagoon],[data-skin=terra],[data-skin=terminal]) .signed :is(.dl .card,.dl .stat-card,.dl .detail-header,.alarmPanel,.flScroll,.scReading,.scScroll,.displayEditor section,.toolbar,.tvPanel:not(.live)){border-radius:var(--curve);border-color:var(--border)}
-html:is([data-skin=lagoon],[data-skin=terra],[data-skin=terminal]) .signed .scReading.alarm{border-color:var(--danger)}
-html:is([data-skin=lagoon],[data-skin=terra],[data-skin=terminal]) .signed :is(.tvPanel.live>.tvBar,.tvPanel.live .tvBar button){background:var(--bg2);color:var(--text)}
-html:is([data-skin=lagoon],[data-skin=terra],[data-skin=terminal]) .signed .tvPanel.live .tvBar small{color:var(--text2)}
+html:is([data-skin=lagoon],[data-skin=terra],[data-skin=aero],[data-skin=terminal]) .signed :is(.dl .card,.dl .stat-card,.dl .detail-header,.alarmPanel,.flScroll,.scReading,.scScroll,.displayEditor section,.toolbar,.tvPanel:not(.live)){border-radius:var(--curve);border-color:var(--border)}
+html:is([data-skin=lagoon],[data-skin=terra],[data-skin=aero],[data-skin=terminal]) .signed .scReading.alarm{border-color:var(--danger)}
+html:is([data-skin=lagoon],[data-skin=terra],[data-skin=aero],[data-skin=terminal]) .signed :is(.tvPanel.live>.tvBar,.tvPanel.live .tvBar button){background:var(--bg2);color:var(--text)}
+html:is([data-skin=lagoon],[data-skin=terra],[data-skin=aero],[data-skin=terminal]) .signed .tvPanel.live .tvBar small{color:var(--text2)}
 html[data-skin=lagoon] .signed :is(.dl .card,.scReading,.flScroll,.dl .stat-card){box-shadow:0 6px 22px #00565f10}
 html[data-skin=lagoon] .signed .dl .stat-icon{border-radius:50%}
 html[data-skin=lagoon] .signed .dl .detail-tabs{border-radius:24px}
@@ -35,3 +35,27 @@ html[data-skin=terra] .signed .flScroll :is(td,th){padding-block:16px}
 html[data-skin=terra] .signed .scReading:not(.alarm){box-shadow:0 3px 0 var(--border)}
 .skinCard[data-skin=classic]{--bg:#f1f5f8;--bg2:#fff;--bg3:#eaf1f5;--border:#dce5eb;--text:#142e40;--text2:#506a7b;--accent:#007b78;--curve:12px}
 [data-theme=dark] .skinCard[data-skin=classic]{--bg:#0e1923;--bg2:#172633;--bg3:#203644;--border:#2e4454;--text:#edf4f8;--text2:#adc2d0;--accent:#62ddc6}
+
+/* The same palette drives the live deck, mobile menu and theme previews. */
+[data-skin=classic]{--deck:#102839;--deckMark:#67e7c7}
+[data-skin=lagoon]{--deck:#00445b;--deckMark:#58efdf}
+[data-skin=terminal]{--deck:#171d25;--deckMark:#ffbc49}
+[data-skin=terra]{--deck:#394b32;--deckMark:#e3eaa1}
+[data-skin=aero]{--deck:#183f79;--deckMark:#96eaff}
+[data-theme=dark]:is([data-skin=lagoon]),[data-theme=dark] .skinCard[data-skin=lagoon]{--deck:#062e3d}
+[data-theme=dark]:is([data-skin=terminal]),[data-theme=dark] .skinCard[data-skin=terminal]{--deck:#080b0f}
+[data-theme=dark]:is([data-skin=terra]),[data-theme=dark] .skinCard[data-skin=terra]{--deck:#263323}
+[data-theme=dark]:is([data-skin=aero]),[data-theme=dark] .skinCard[data-skin=aero]{--deck:#0b2145}
+html[data-skin=aero],.skinCard[data-skin=aero]{--bg:#edf4fc;--bg2:#fff;--bg3:#dfecfb;--border:#c4d6eb;--text:#102d51;--text2:#405e80;--accent:#1259ad;--success:#067158;--curve:8px}
+html[data-theme=dark][data-skin=aero],[data-theme=dark] .skinCard[data-skin=aero]{--bg:#071428;--bg2:#102442;--bg3:#183557;--border:#29486e;--text:#f0f7ff;--text2:#abc6e8;--accent:#77d6ff;--success:#62e1b5}
+html[data-skin] .signed .topDeck,html[data-skin] .signed .topDeck .deckLinks.expanded,.signed .displayEditor .brandSample,.skinDemo .skinNav{background:var(--deck,#102839);color:white}
+html[data-skin] .signed .topDeck :is(.brand svg,.deckLinks button[aria-current] svg){color:var(--deckMark)}
+html[data-skin] .signed .topDeck :is(.deckLinks,.deckTools)>button{color:#edf6ff}
+html[data-skin] .signed .topDeck :is(.deckLinks,.deckTools)>button:is(:hover,[aria-current],[aria-expanded=true]){background:#ffffff18;color:#fff;box-shadow:inset 0 -3px var(--deckMark)}
+.skinDemo .skinNav{padding:7px 8px;font-size:11px;font-weight:700;border-radius:4px}
+.skinDemo .skinNav i{color:#fff;background:#a22338;padding:2px 6px;border-radius:4px}
+html[data-skin=aero] .signed :is(.flScroll td,.scReading strong,.scMeasure b,.aRow time){font-variant-numeric:tabular-nums;letter-spacing:.02em}
+html[data-skin=aero] .signed .dl .stat-card{border-top:3px solid var(--tint)}
+html[data-skin=aero] .signed :is(.flScroll th,.aLegend,.scTag){font-size:12px;letter-spacing:.065em;text-transform:uppercase}
+html[data-skin=aero] .signed .scBoard{background:linear-gradient(90deg,var(--border) 1px,transparent 1px),linear-gradient(var(--border) 1px,transparent 1px),var(--bg);background-size:40px 40px}
+html[data-skin=aero] .signed .dl .detail-header{background:linear-gradient(105deg,var(--bg2),var(--bg3))}

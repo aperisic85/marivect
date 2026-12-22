@@ -1,16 +1,23 @@
-# Marivect 0.22.1
+# Marivect 0.22.2
 
 Marivect prikuplja i prikazuje mjerenja udaljenih uređaja. Svaka organizacija ima svoje korisnike, lokacije, uređaje i mjerne kanale.
 
-## Teme sučelja · 0.22.1
+## Teme sučelja · 0.22.2
 
-Za nadogradnju s 0.22.0 pokreni `git pull --ff-only origin master` i `sudo docker compose up -d --build`. Ažuriraj API i frontend zajedno. Nema nove migracije baze.
+Za nadogradnju s 0.22.0 ili 0.22.1 pokreni `git pull --ff-only origin master` i `sudo docker compose up -d --build`. Ažuriraj API i frontend zajedno. Nema nove migracije baze.
 
 - **Račun → Tema na ovom uređaju** odmah mijenja izgled. Preglednik pamti odabir po organizaciji, uključujući druge korisnike istog profila preglednika. Odabirom **Organizacijska** ponovno se koristi zajednička tema.
 - **Račun → Prilagodba prikaza → Tema organizacije** omogućuje administratoru pregled i spremanje zadane teme. Odaberi **Spremi prikaz** ili **Odustani**. Ostali uređaji preuzimaju promjenu pri osvježavanju postavki.
-- **Marivect** zadržava dosadašnji izgled. **Laguna** koristi tirkizne naglaske i zaobljene kartice. **Terminal** ima kompaktnije tablice i brojke jednake širine. **Terra** ima tople tonove i veće naslove.
 
-Sunce i mjesec prebacuju svijetli i tamni način neovisno o temi. Boja navigacije, logotip i boje stanja na SCADA elementima ostaju zasebne postavke.
+Sunce i mjesec prebacuju svijetli i tamni način neovisno o temi. Navigacija i mobilni izbornik preuzimaju boje teme. Za vizualni identitet odaberi temu i učitaj logotip. Postojeći naziv u navigaciji ostaje sačuvan. Ranije spremljena boja navigacije više se ne primjenjuje. Boje indikatora SCADA ostaju neovisne o temi.
+
+| Tema | Primjena | Navigacija |
+|---|---|---|
+| Marivect | Izvorni prikaz | Tamnoplava |
+| Terminal | Industrija i SCADA | Grafitna sa žutim naglaskom |
+| Laguna | Pomorstvo | Morsko plava s tirkiznim naglaskom |
+| Terra | Kopno i terenske postaje | Maslinasta |
+| Aero | Meteorologija i zrakoplovstvo | Plava sa svijetloplavim naglaskom |
 
 ## GPS i nadzor sidrišta · 0.22.0
 
@@ -217,7 +224,6 @@ Za nadogradnju pokreni `git pull --ff-only origin master` i `sudo docker compose
 
 ## Sučelje 0.12.4
 
-Navigacija, mobilni izbornik i pregled boje koriste odabranu boju bez zatamnjenja. Tekst i ikone automatski se prilagođavaju svjetlini pozadine. Kad mijenjaš samo boju, API sprema samo tu vrijednost bez ponovne provjere ostalih postavki. Za prijelaz na 0.12.4 ažuriraj i API i frontend. Pokreni `git pull --ff-only origin master` i `sudo docker compose up -d --build` pa osvježi preglednik s Ctrl+F5.
 
 U **Prilagodba prikaza → Mjerni kanali i tablica** odaberi karticu uređaja prema nazivu, lokaciji i broju kanala. Prikazuju se samo kanali odabranog uređaja. Možeš prebacivati uređaje i na kraju kliknuti **Spremi prikaz**. Popis kanala prikazuje naziv, izvornu Campbell tablicu i polje te jedinicu ili digitalni tip. Za vlastiti naziv otvori **Uređaji → Detalji → Mjerni kanali → Uredi kanal**. Interni ključ ostaje isti, pa nije potrebno ponovno otkrivanje tablica. Za nadogradnju s 0.12.1 pokreni `git pull --ff-only origin master` i `sudo docker compose up -d --build`.
 Navigacija je na vrhu. Na širinama do 1200 px otvori je gumbom ☰ desno. Klikom na ikonu korisnika pristupaš odabiru organizacije i odjavi.
@@ -230,7 +236,7 @@ Prijavi se kao administrator organizacije. Provjeri aktivnu organizaciju i odabe
 
 Za nadogradnju s 0.11.0 pokreni `git pull --ff-only origin master` i `sudo docker compose up -d --build`. Postojeći odabir vidljivosti ostaje sačuvan. Nema nove migracije ni izmjena u `.env`.
 
-1. Unesi naziv za navigaciju, odaberi boju i po želji učitaj logotip (PNG, JPEG ili WebP do 3 MB). Preglednik smanjuje sliku na najviše 64 × 64 px. Službeni naziv organizacije ostaje isti.
+1. Odaberi temu i po želji učitaj logotip (PNG, JPEG ili WebP do 3 MB). Preglednik smanjuje sliku na najviše 64 × 64 px. Službeni naziv organizacije ostaje isti.
 2. Uključi barem jedan dio operativnog pregleda. Možeš birati sažetak objekata, prioritetne alarme, probleme s prijamom, lokacije i kartu objekata. Traka alarma ostaje dostupna.
    - Povuci redak na željeno mjesto ili upotrijebi strelice. Pregled rasporeda odmah pokazuje rezultat.
    - Na širokom zaslonu odaberi trećinu, dvije trećine ili cijeli red. Alarmima i sažetku trebaju najmanje dvije trećine. Blokovi koji stanu u isti red dijele prostor u odabranom omjeru. Samostalni blok zauzima cijeli red.
